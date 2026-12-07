@@ -1,0 +1,67 @@
+[project]
+name = "appserver-mcp"
+version = "1.0.0"
+description = "MCP server for investigating and operating Java application servers (Tomcat, WebLogic, WebSphere, Liberty, JBoss/WildFly, Spring Boot) on remote Linux hosts over SSH"
+requires-python = ">=3.10"
+authors = [
+    { name = "Pawan Gunjkar", email = "pawangunjkar@gmail.com" }
+]
+readme = "README.md"
+license = { text = "MIT" }
+keywords = [
+    "mcp",
+    "java",
+    "jvm",
+    "tomcat",
+    "weblogic",
+    "websphere",
+    "jboss",
+    "wildfly",
+    "spring-boot",
+    "jdwp",
+    "thread-dump",
+    "ssh",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: System :: Systems Administration",
+]
+
+dependencies = [
+    "mcp[cli]>=1.28,<2",
+    "paramiko>=3.0.0",
+]
+
+[project.scripts]
+appserver-mcp = "appserver_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/Pawangunjkar/appserver-mcp"
+Repository = "https://github.com/Pawangunjkar/appserver-mcp"
+Issues = "https://github.com/Pawangunjkar/appserver-mcp/issues"
+Documentation = "https://github.com/Pawangunjkar/appserver-mcp#readme"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/appserver_mcp"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"src/appserver_mcp/jdwp/AppServerDebug.java" = "appserver_mcp/jdwp/AppServerDebug.java"
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+]
