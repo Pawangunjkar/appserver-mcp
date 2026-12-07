@@ -7,6 +7,8 @@ Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 from __future__ import annotations
 
 import os
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -168,3 +170,78 @@ class AppContext:
         if creds is not None:
             return creds.host, creds.username
         return "", ""
+
+
+def find_local_jdk(configured_home: str = "") -> tuple[Optional[Path], str, bool]:
+    """
+    Locate a local JDK for the JDI helper.
+
+    Search order: APPSERVER_JAVA_HOME / JAVA_HOME -> java on PATH (resolving Oracle shim via -XshowSettings).
+    Returns (java_home, version_string, has_jdk_jdi).
+    """
+    candidates: list[Path] = []
+    if configured_home:
+        candidates.append(Path(configured_home).expanduser())
+    env_java = os.environ.get("JAVA_HOME", "").strip()
+    if env_java:
+        candidates.append(Path(env_java).expanduser())
+    which_java = shutil.which("java")
+    if which_java:
+        try:
+            prop_res = subprocess.run(
+                [which_java, "-XshowSettings:properties", "-version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            for line in (prop_res.stderr + "\n" + prop_res.stdout).splitlines():
+                if "java.home =" in line:
+                    jhome = line.split("=", 1)[1].strip()
+                    if jhome:
+                        candidates.append(Path(jhome))
+                    break
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        candidates.append(Path(which_java).resolve().parent.parent)
+
+    exe_name = "java.exe" if os.name == "nt" else "java"
+    seen: set[Path] = set()
+    fallback: Optional[tuple[Path, str, bool]] = None
+    for home in candidates:
+        if home in seen:
+            continue
+        seen.add(home)
+        java_bin = home / "bin" / exe_name
+        if not java_bin.is_file():
+            continue
+        ver_str = ""
+        has_jdi = False
+        try:
+            ver_res = subprocess.run(
+                [str(java_bin), "-version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            combined = (ver_res.stderr or "") + "\n" + (ver_res.stdout or "")
+            ver_str = combined.strip().splitlines()[0] if combined.strip() else "unknown"
+        except (OSError, subprocess.TimeoutExpired):
+            ver_str = "unknown"
+        try:
+            mod_res = subprocess.run(
+                [str(java_bin), "--list-modules"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            has_jdi = "jdk.jdi" in (mod_res.stdout or "")
+        except (OSError, subprocess.TimeoutExpired):
+            has_jdi = False
+        if has_jdi:
+            return home, ver_str, True
+        if fallback is None:
+            fallback = (home, ver_str, False)
+    return fallback if fallback is not None else (None, "", False)

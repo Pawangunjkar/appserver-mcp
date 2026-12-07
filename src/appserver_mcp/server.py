@@ -23,10 +23,12 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
-from appserver_mcp.context import AppContext
+from appserver_mcp.context import AppContext, find_local_jdk
 from appserver_mcp.discovery import TargetRegistry
+from appserver_mcp.jdwp.tools import register_jdwp_tools
 from appserver_mcp.jvm_tools import register_jvm_tools
 from appserver_mcp.ops_tools import register_ops_tools
+from appserver_mcp.prompts import register_prompts
 from appserver_mcp.safety import _HOST_RE, _NAME_RE, _USER_RE, _clamp, _guarded, _p, _q, _valid
 from appserver_mcp.server_tools import register_server_tools
 
@@ -54,6 +56,8 @@ ctx.targets = TargetRegistry(ctx)
 register_server_tools(mcp, ctx)
 register_jvm_tools(mcp, ctx)
 register_ops_tools(mcp, ctx)
+register_jdwp_tools(mcp, ctx)
+register_prompts(mcp, ctx)
 
 # Auto-connect if SSH_HOST env var is set (matches linux-ssh-mcp behaviour)
 _env_creds = ctx.credential_store.get_from_env()
@@ -67,78 +71,6 @@ if _env_creds:
         password=_env_creds.password,
         key_path=_env_creds.key_path,
     )
-
-
-def find_local_jdk(configured_home: str = "") -> tuple[Optional[Path], str, bool]:
-    """
-    Locate a local JDK for the JDI helper.
-
-    Search order: APPSERVER_JAVA_HOME / JAVA_HOME -> java on PATH.
-    Returns (java_home, version_string, has_jdk_jdi).
-    """
-    candidates: list[Path] = []
-    if configured_home:
-        candidates.append(Path(configured_home).expanduser())
-    env_java = os.environ.get("JAVA_HOME", "").strip()
-    if env_java:
-        candidates.append(Path(env_java).expanduser())
-    which_java = shutil.which("java")
-    if which_java:
-        try:
-            prop_res = subprocess.run(
-                [which_java, "-XshowSettings:properties", "-version"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            for line in (prop_res.stderr + "\n" + prop_res.stdout).splitlines():
-                if "java.home =" in line:
-                    jhome = line.split("=", 1)[1].strip()
-                    if jhome:
-                        candidates.append(Path(jhome))
-                    break
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        resolved = Path(which_java).resolve()
-        candidates.append(resolved.parent.parent)
-
-    exe_name = "java.exe" if os.name == "nt" else "java"
-    seen: set[Path] = set()
-    for home in candidates:
-        if home in seen:
-            continue
-        seen.add(home)
-        java_bin = home / "bin" / exe_name
-        if not java_bin.is_file():
-            continue
-        ver_str = ""
-        has_jdi = False
-        try:
-            ver_res = subprocess.run(
-                [str(java_bin), "-version"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            combined = (ver_res.stderr or "") + "\n" + (ver_res.stdout or "")
-            ver_str = combined.strip().splitlines()[0] if combined.strip() else "unknown"
-        except (OSError, subprocess.TimeoutExpired):
-            ver_str = "unknown"
-        try:
-            mod_res = subprocess.run(
-                [str(java_bin), "--list-modules"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-                check=False,
-            )
-            has_jdi = "jdk.jdi" in (mod_res.stdout or "")
-        except (OSError, subprocess.TimeoutExpired):
-            has_jdi = False
-        return home, ver_str, has_jdi
-    return None, "", False
 
 
 def _discover_summary_for_connect(session_name: str) -> str:

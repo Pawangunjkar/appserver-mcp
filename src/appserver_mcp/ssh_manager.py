@@ -11,8 +11,12 @@ and stdin support.
 
 from __future__ import annotations
 
+import atexit
 import os
+import select
+import socket
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -549,3 +553,150 @@ class SSHManager:
         if session_name not in self._sessions:
             return False
         return self._sessions[session_name].is_alive()
+
+
+_ACTIVE_TUNNELS: list["SSHTunnel"] = []
+_TUNNELS_LOCK = threading.Lock()
+
+
+class TunnelPermissionError(RuntimeError):
+    """Raised when the SSH server refuses port forwarding (AllowTcpForwarding no)."""
+
+
+class SSHTunnel:
+    """
+    Local TCP port forwarder to 127.0.0.1:<remote_port> over an existing paramiko Transport.
+    """
+
+    def __init__(self, transport: paramiko.Transport, remote_port: int, remote_host: str = "127.0.0.1"):
+        self._transport = transport
+        self.remote_host = remote_host
+        self.remote_port = int(remote_port)
+        self._server_sock: Optional[socket.socket] = None
+        self.local_port: int = 0
+        self._stop_event = threading.Event()
+        self._accept_thread: Optional[threading.Thread] = None
+        self._pumps: list[tuple[socket.socket, paramiko.Channel]] = []
+        self._pumps_lock = threading.Lock()
+        self.last_error: str = ""
+
+    def start(self) -> int:
+        """Bind 127.0.0.1:0, start accepting connections, and return the local port."""
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(8)
+        sock.settimeout(0.5)
+        self._server_sock = sock
+        self.local_port = sock.getsockname()[1]
+
+        self._accept_thread = threading.Thread(target=self._accept_loop, name=f"ssh-tunnel-{self.local_port}", daemon=True)
+        self._accept_thread.start()
+        with _TUNNELS_LOCK:
+            _ACTIVE_TUNNELS.append(self)
+        return self.local_port
+
+    def _accept_loop(self) -> None:
+        while not self._stop_event.is_set() and self._server_sock is not None:
+            try:
+                client_sock, peer = self._server_sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+
+            try:
+                chan = self._transport.open_channel(
+                    "direct-tcpip",
+                    (self.remote_host, self.remote_port),
+                    peer,
+                )
+            except paramiko.ChannelException as exc:
+                msg = str(exc)
+                if "administratively prohibited" in msg.lower():
+                    self.last_error = (
+                        "❌ The SSH server forbids port forwarding (AllowTcpForwarding no). "
+                        "Ask the server admin to allow it for this user."
+                    )
+                else:
+                    self.last_error = f"❌ SSH tunnel channel failed: {msg}"
+                try:
+                    client_sock.close()
+                except OSError:
+                    pass
+                continue
+            except Exception as exc:
+                self.last_error = f"❌ SSH tunnel error: {exc}"
+                try:
+                    client_sock.close()
+                except OSError:
+                    pass
+                continue
+
+            t = threading.Thread(target=self._pump, args=(client_sock, chan), daemon=True)
+            t.start()
+
+    def _pump(self, client_sock: socket.socket, chan: paramiko.Channel) -> None:
+        with self._pumps_lock:
+            self._pumps.append((client_sock, chan))
+        try:
+            while not self._stop_event.is_set():
+                r, _, _ = select.select([client_sock, chan], [], [], 0.5)
+                if client_sock in r:
+                    data = client_sock.recv(16384)
+                    if not data:
+                        break
+                    chan.sendall(data)
+                if chan in r:
+                    data = chan.recv(16384)
+                    if not data:
+                        break
+                    client_sock.sendall(data)
+        except Exception:
+            pass
+        finally:
+            try:
+                chan.close()
+            except Exception:
+                pass
+            try:
+                client_sock.close()
+            except Exception:
+                pass
+            with self._pumps_lock:
+                self._pumps = [(s, c) for (s, c) in self._pumps if s is not client_sock]
+
+    def close(self) -> None:
+        """Stop the listener and close all active forwarded channels (idempotent)."""
+        self._stop_event.set()
+        if self._server_sock is not None:
+            try:
+                self._server_sock.close()
+            except OSError:
+                pass
+            self._server_sock = None
+        with self._pumps_lock:
+            pairs = list(self._pumps)
+            self._pumps.clear()
+        for sock, chan in pairs:
+            try:
+                chan.close()
+            except Exception:
+                pass
+            try:
+                sock.close()
+            except Exception:
+                pass
+        with _TUNNELS_LOCK:
+            if self in _ACTIVE_TUNNELS:
+                _ACTIVE_TUNNELS.remove(self)
+
+
+def _close_all_tunnels() -> None:
+    with _TUNNELS_LOCK:
+        tunnels = list(_ACTIVE_TUNNELS)
+    for t in tunnels:
+        t.close()
+
+
+atexit.register(_close_all_tunnels)

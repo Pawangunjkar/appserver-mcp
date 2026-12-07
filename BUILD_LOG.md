@@ -33,3 +33,11 @@ Phase reports are appended below as each phase passes its gate.
 - Decisions added: none
 - Known gaps: none
 - Commit: pending
+
+## Phase 5 — JDWP — 2026-12-07 17:10 UTC
+- Built: `SSHTunnel` in `src/appserver_mcp/ssh_manager.py`, `src/appserver_mcp/jdwp/{scripts.py,AppServerDebug.java,helper.py,tools.py}`, `src/appserver_mcp/prompts.py`, `tests/{test_jdwp_scripts.py,test_server_registration.py}`, extended `tests/it/test_it_local_jvm.py`; wired `register_jdwp_tools` and `register_prompts` in `server.py`
+- Tools now registered: 47 (+15: `jdwp_status`, `jdwp_enable`, `jdwp_disable`, `jdwp_attach`, `jdwp_detach`, `jdwp_set_breakpoint`, `jdwp_catch_exception`, `jdwp_wait_for_hits`, `jdwp_list_breakpoints`, `jdwp_clear_breakpoint`, `jdwp_find_classes`, `jdwp_threads`, `jdwp_step`, `jdwp_inspect`, `jdwp_resume`) + 3 prompts (`triage_slow_or_hung_server`, `triage_exception`, `safe_remote_debug`)
+- Gate: `uv run python -m unittest discover -s tests -v` → pass (49/49, including real JDI helper + SampleApp snapshot/pending/exception/expiry/suspend+watchdog + local SSHTunnel test); `import appserver_mcp.server` → ok; `uv run python scripts/smoke_stdio.py --phase 5` → pass (47 tools, 3 prompts)
+- Decisions added: `find_local_jdk` prefers JDK 11+ with `jdk.jdi`; WebSphere JDWP token tracking in `jdwp_tokens.json`; `SSHTunnel` local test
+- Known gaps: none
+- Commit: pending
