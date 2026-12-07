@@ -25,6 +25,7 @@ from mcp.types import ToolAnnotations
 
 from appserver_mcp.context import AppContext
 from appserver_mcp.discovery import TargetRegistry
+from appserver_mcp.jvm_tools import register_jvm_tools
 from appserver_mcp.safety import _HOST_RE, _NAME_RE, _USER_RE, _clamp, _guarded, _p, _q, _valid
 from appserver_mcp.server_tools import register_server_tools
 
@@ -50,6 +51,7 @@ ctx = AppContext.from_env()
 ctx.targets = TargetRegistry(ctx)
 
 register_server_tools(mcp, ctx)
+register_jvm_tools(mcp, ctx)
 
 # Auto-connect if SSH_HOST env var is set (matches linux-ssh-mcp behaviour)
 _env_creds = ctx.credential_store.get_from_env()
@@ -80,6 +82,22 @@ def find_local_jdk(configured_home: str = "") -> tuple[Optional[Path], str, bool
         candidates.append(Path(env_java).expanduser())
     which_java = shutil.which("java")
     if which_java:
+        try:
+            prop_res = subprocess.run(
+                [which_java, "-XshowSettings:properties", "-version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            for line in (prop_res.stderr + "\n" + prop_res.stdout).splitlines():
+                if "java.home =" in line:
+                    jhome = line.split("=", 1)[1].strip()
+                    if jhome:
+                        candidates.append(Path(jhome))
+                    break
+        except (OSError, subprocess.TimeoutExpired):
+            pass
         resolved = Path(which_java).resolve()
         candidates.append(resolved.parent.parent)
 

@@ -1,0 +1,89 @@
+2026-12-07 10:15:30
+Full thread dump OpenJDK 64-Bit Server VM (17.0.9+9-LTS mixed mode, sharing):
+
+"http-nio-8080-exec-1" #31 daemon prio=5 os_prio=0 tid=0x00007f01 nid=0x101 runnable [0x00007f010000]
+   java.lang.Thread.State: RUNNABLE
+	at com.acme.checkout.OrderService.charge(OrderService.java:88)
+	at com.acme.checkout.OrderController.submit(OrderController.java:42)
+	- locked <0x0000000700001111> (a java.lang.Object)
+
+"http-nio-8080-exec-2" #32 daemon prio=5 os_prio=0 tid=0x00007f02 nid=0x102 waiting for monitor entry [0x00007f020000]
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.checkout.OrderService.charge(OrderService.java:75)
+	- waiting to lock <0x0000000700001111> (a java.lang.Object)
+	at com.acme.checkout.OrderController.submit(OrderController.java:42)
+
+"http-nio-8080-exec-3" #33 daemon prio=5 os_prio=0 tid=0x00007f03 nid=0x103 waiting for monitor entry [0x00007f030000]
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.checkout.OrderService.charge(OrderService.java:75)
+	- waiting to lock <0x0000000700001111> (a java.lang.Object)
+	at com.acme.checkout.OrderController.submit(OrderController.java:42)
+
+"http-nio-8080-exec-4" #34 daemon prio=5 os_prio=0 tid=0x00007f04 nid=0x104 waiting for monitor entry [0x00007f040000]
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.checkout.OrderService.charge(OrderService.java:75)
+	- waiting to lock <0x0000000700001111> (a java.lang.Object)
+	at com.acme.checkout.OrderController.submit(OrderController.java:42)
+
+"http-nio-8080-exec-5" #35 daemon prio=5 os_prio=0 tid=0x00007f05 nid=0x105 waiting for monitor entry [0x00007f050000]
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.checkout.OrderService.charge(OrderService.java:75)
+	- waiting to lock <0x0000000700001111> (a java.lang.Object)
+	at com.acme.checkout.OrderController.submit(OrderController.java:42)
+
+"http-nio-8080-exec-6" #36 daemon prio=5 os_prio=0 tid=0x00007f06 nid=0x106 runnable [0x00007f060000]
+   java.lang.Thread.State: RUNNABLE
+	at java.net.SocketInputStream.socketRead0(Native Method)
+	at com.acme.payment.GatewayClient.call(GatewayClient.java:33)
+
+"http-nio-8080-exec-7" #37 daemon prio=5 os_prio=0 tid=0x00007f07 nid=0x107 runnable [0x00007f070000]
+   java.lang.Thread.State: RUNNABLE
+	at java.net.SocketInputStream.socketRead0(Native Method)
+	at com.acme.payment.GatewayClient.call(GatewayClient.java:33)
+
+"http-nio-8080-exec-8" #38 daemon prio=5 os_prio=0 tid=0x00007f08 nid=0x108 runnable [0x00007f080000]
+   java.lang.Thread.State: RUNNABLE
+	at java.net.SocketInputStream.socketRead0(Native Method)
+	at com.acme.payment.GatewayClient.call(GatewayClient.java:33)
+
+"http-nio-8080-exec-9" #39 daemon prio=5 os_prio=0 tid=0x00007f09 nid=0x109 runnable [0x00007f090000]
+   java.lang.Thread.State: RUNNABLE
+	at com.acme.checkout.CartCalc.sum(CartCalc.java:19)
+
+"http-nio-8080-exec-10" #40 daemon prio=5 os_prio=0 tid=0x00007f0a nid=0x10a runnable [0x00007f0a0000]
+   java.lang.Thread.State: RUNNABLE
+	at com.acme.checkout.CartCalc.sum(CartCalc.java:19)
+
+"[STUCK] ExecuteThread: '12' for queue: 'weblogic.kernel.Default (self-tuning)'" #41 daemon prio=5 tid=0x00007f0b nid=0x10b runnable
+   java.lang.Thread.State: RUNNABLE
+	at com.acme.billing.SlowJob.run(SlowJob.java:99)
+
+"DeadlockThread-A" #50 prio=5 tid=0x00007f10 nid=0x110 waiting for monitor entry
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.dead.WorkerA.step2(WorkerA.java:22)
+	- waiting to lock <0x000000070000aaaa> (a java.lang.Object)
+	- locked <0x000000070000bbbb> (a java.lang.Object)
+
+"DeadlockThread-B" #51 prio=5 tid=0x00007f11 nid=0x111 waiting for monitor entry
+   java.lang.Thread.State: BLOCKED (on object monitor)
+	at com.acme.dead.WorkerB.step2(WorkerB.java:30)
+	- waiting to lock <0x000000070000bbbb> (a java.lang.Object)
+	- locked <0x000000070000aaaa> (a java.lang.Object)
+
+Found one Java-level deadlock:
+=============================
+"DeadlockThread-A":
+  waiting to lock monitor 0x00007f0001 (object 0x000000070000aaaa, a java.lang.Object),
+  which is held by "DeadlockThread-B"
+"DeadlockThread-B":
+  waiting to lock monitor 0x00007f0002 (object 0x000000070000bbbb, a java.lang.Object),
+  which is held by "DeadlockThread-A"
+
+Java stack information for the threads listed above:
+===================================================
+"DeadlockThread-A":
+	at com.acme.dead.WorkerA.step2(WorkerA.java:22)
+"DeadlockThread-B":
+	at com.acme.dead.WorkerB.step2(WorkerB.java:30)
+
+Found 1 deadlock.

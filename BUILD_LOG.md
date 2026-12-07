@@ -17,3 +17,11 @@ Phase reports are appended below as each phase passes its gate.
 - Decisions added: XML DTD rejection without `defusedxml`; abbreviated log timezones use host `date +%z`; Liberty hung-thread text match noted as unverified ID
 - Known gaps: none
 - Commit: pending
+
+## Phase 3 — JVM diagnostics — 2026-12-07 17:02 UTC
+- Built: `src/appserver_mcp/threaddump.py`, `src/appserver_mcp/jvm_tools.py`, `tests/fixtures/threaddumps/{hotspot_deadlock,openj9_javacore}.txt`, `tests/test_threaddump.py`, `tests/it/{__init__.py,SampleApp.java,test_it_local_jvm.py}`; wired `register_jvm_tools` and `-XshowSettings:properties` JDK lookup in `server.py`
+- Tools now registered: 27 (+11: `jvm_thread_dump`, `jvm_hot_threads`, `jvm_heap_summary`, `jvm_gc_stats`, `jvm_class_histogram`, `jvm_system_properties`, `jvm_flags`, `jvm_native_memory`, `jvm_heap_dump`, `jvm_jfr_start`, `jvm_jfr_stop`)
+- Gate: `uv run python -m unittest discover -s tests -v` → pass (37/37, including local JDK 25 jcmd integration test); `import appserver_mcp.server` → ok; `uv run python scripts/smoke_stdio.py --phase 3` → pass (27 tools)
+- Decisions added: Local JDK resolution via `java -XshowSettings:properties`
+- Known gaps: none
+- Commit: pending
