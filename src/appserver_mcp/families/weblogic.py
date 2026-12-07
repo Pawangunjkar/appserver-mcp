@@ -43,7 +43,7 @@ class WebLogicAdapter(FamilyAdapter):
         out_path = f"{srv_logs}/{name}.out"
         chk = ctx.remote.run_as(
             target.owner,
-            f"if [ -f {_p(out_path)} ]; then echo {out_path}; elif [ -f {_p(dom + '/nohup.out')} ]; then echo {dom}/nohup.out; else echo {out_path}; fi",
+            f"if [ -f {_p(out_path)} ]; then echo {_q(out_path)}; elif [ -f {_p(dom + '/nohup.out')} ]; then echo {_q(dom + '/nohup.out')}; else echo {_q(out_path)}; fi",
             session_name=session_name,
             timeout=10,
         )

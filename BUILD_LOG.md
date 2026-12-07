@@ -41,3 +41,20 @@ Phase reports are appended below as each phase passes its gate.
 - Decisions added: `find_local_jdk` prefers JDK 11+ with `jdk.jdi`; WebSphere JDWP token tracking in `jdwp_tokens.json`; `SSHTunnel` local test
 - Known gaps: none
 - Commit: pending
+
+## Phase 6 — Docs, packaging, final review — 2026-12-07 17:12 UTC
+- Built: `README.md`, `CHANGELOG.md`, `.env.example`, `tests/it/test_it_remote_ssh.py`, `dist/appserver_mcp-1.0.0-py3-none-any.whl`, `dist/appserver_mcp-1.0.0.tar.gz`; fixed unquoted `echo` in `families/weblogic.py` found during self-review grep pass
+- Tools now registered: 47 + 3 prompts
+- Gate:
+  - `uv run python -m unittest discover -s tests -v` → pass (50 total: 47 unit + 2 local JDK 25 integration passed, 1 remote SSH test skipped)
+  - `uv run python -c "import appserver_mcp.server as s; print('ok')"` → ok
+  - `uv run python scripts/smoke_stdio.py --phase 6` → pass (47 tools, 3 prompts)
+  - `uv build` + wheel inspection → `appserver_mcp/jdwp/AppServerDebug.java` and all modules present
+  - Fresh temp venv wheel install + `python.exe scripts/smoke_stdio.py --phase 6` → pass (47 tools, 3 prompts)
+  - Self-review grep checks (`print(` without stderr, `invokeMethod`, `SUSPEND_ALL`, `0.0.0.0`, `TODO`/`FIXME`, `JAVA_TOOL_OPTIONS`) → clean
+- Decisions added: Windows App Control blocks venv `.exe` stubs (`appserver-mcp.exe`), so local stdio configs on this host use `.venv/Scripts/python.exe -m appserver_mcp`
+- Known gaps:
+  - Liberty hung-thread signal (`stuck_liberty`) uses text match (`appears to be hung` / `hung thread`) alongside unverified `TRAS0112W`.
+  - On this Windows 11 host, executing generated `.exe` wrappers (`appserver-mcp.exe`) is blocked by Windows App Control (`WinError 4551`); launching via `<venv>\Scripts\python.exe -m appserver_mcp` works cleanly.
+  - Real remote SSH integration test (`tests/it/test_it_remote_ssh.py`) was skipped because `APPSERVER_IT_SSH_HOST` is unset.
+- Commit: pending
