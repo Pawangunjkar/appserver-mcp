@@ -7,18 +7,21 @@ Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from appserver_mcp.families import (
     DatasourceInfo,
     DeploymentInfo,
+    EditOp,
     FamilyAdapter,
     JvmOptionLocation,
+    RestartPlan,
     ThreadPoolInfo,
+    build_marker_edit,
     parse_xml_safe,
     register_adapter,
 )
-from appserver_mcp.safety import _p, redact_text
+from appserver_mcp.safety import _p, _q, redact_text
 
 if TYPE_CHECKING:
     from appserver_mcp.context import AppContext
@@ -213,6 +216,77 @@ class JBossAdapter(FamilyAdapter):
 
     def startup_failure_markers(self) -> list[str]:
         return [r"\bWFLYSRV0026\b", r"\bERROR\b", r"\.failed\b"]
+
+    def plan_set_jvm_options(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        add_opts: list[str],
+        remove_opts: list[str],
+        key: str = "jvm_opts",
+    ) -> tuple[list[EditOp], Optional[str]]:
+        refusal = self.refusal_reason(ctx, target, session_name, "jvm_options")
+        if refusal:
+            return [], refusal
+        home = self._home(target)
+        if not home:
+            return [], "❌ JBoss/WildFly home directory is unknown."
+        conf = f"{home}/bin/standalone.conf"
+
+        def _extract(inner: str) -> list[str]:
+            m = re.search(r'JAVA_OPTS="\$JAVA_OPTS\s*([^"]*)"', inner)
+            return m.group(1).split() if m else []
+
+        def _render(opts: list[str]) -> list[str]:
+            return [f'JAVA_OPTS="$JAVA_OPTS {" ".join(opts)}"']
+
+        return build_marker_edit(
+            ctx, target, session_name, conf, key, add_opts, remove_opts,
+            _extract, _render,
+            default_header="#!/bin/sh\n",
+            validate_sh=True,
+            new_mode="640",
+        )
+
+    def plan_restart(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        action: str = "restart",
+    ) -> tuple[Optional[RestartPlan], Optional[str]]:
+        if target.systemd_unit:
+            u = _p(target.systemd_unit)
+            return (
+                RestartPlan(
+                    action=action,
+                    stop_cmd=f"systemctl stop {u}",
+                    start_cmd=f"systemctl start {u}",
+                    single_restart_cmd=f"systemctl restart {u}",
+                    run_as_owner=False,
+                    notes=f"Managed by systemd ({target.systemd_unit}).",
+                ),
+                None,
+            )
+        home = self._home(target)
+        log_dir = self._log_dir(target) or "/tmp"
+        cfg = self._config_filename(target)
+        if not home:
+            return None, "❌ JBoss/WildFly home directory is unknown."
+        cli = _p(f"{home}/bin/jboss-cli.sh")
+        return (
+            RestartPlan(
+                action=action,
+                stop_cmd=f'{cli} --connect --command=":shutdown"',
+                start_cmd=f"nohup {_p(home + '/bin/standalone.sh')} -c {_q(cfg)} > {_p(log_dir + '/console.log')} 2>&1 < /dev/null &",
+                single_restart_cmd=f'{cli} --connect --command=":shutdown(restart=true)"',
+                run_as_owner=True,
+                expected_downtime="15-60s",
+                notes="Uses jboss-cli.sh local authentication.",
+            ),
+            None,
+        )
 
 
 register_adapter(JBossAdapter())

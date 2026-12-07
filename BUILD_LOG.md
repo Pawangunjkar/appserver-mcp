@@ -25,3 +25,11 @@ Phase reports are appended below as each phase passes its gate.
 - Decisions added: Local JDK resolution via `java -XshowSettings:properties`
 - Known gaps: none
 - Commit: pending
+
+## Phase 4 — Operations — 2026-12-07 17:04 UTC
+- Built: `plan_set_jvm_options` and `plan_restart` across all 6 adapters (`families/{__init__,tomcat,weblogic,websphere,liberty,jboss,generic}.py`), `src/appserver_mcp/ops_tools.py`, `tests/test_plans_and_ops.py`; wired `register_ops_tools` in `server.py`
+- Tools now registered: 32 (+5: `appserver_set_jvm_option`, `appserver_restart`, `appserver_wait_healthy`, `appserver_list_plans`, `appserver_audit_log`)
+- Gate: `uv run python -m unittest discover -s tests -v` → pass (43/43); `import appserver_mcp.server` → ok; `uv run python scripts/smoke_stdio.py --phase 4` → pass (32 tools)
+- Decisions added: none
+- Known gaps: none
+- Commit: pending

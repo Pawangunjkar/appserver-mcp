@@ -26,6 +26,7 @@ from mcp.types import ToolAnnotations
 from appserver_mcp.context import AppContext
 from appserver_mcp.discovery import TargetRegistry
 from appserver_mcp.jvm_tools import register_jvm_tools
+from appserver_mcp.ops_tools import register_ops_tools
 from appserver_mcp.safety import _HOST_RE, _NAME_RE, _USER_RE, _clamp, _guarded, _p, _q, _valid
 from appserver_mcp.server_tools import register_server_tools
 
@@ -52,6 +53,7 @@ ctx.targets = TargetRegistry(ctx)
 
 register_server_tools(mcp, ctx)
 register_jvm_tools(mcp, ctx)
+register_ops_tools(mcp, ctx)
 
 # Auto-connect if SSH_HOST env var is set (matches linux-ssh-mcp behaviour)
 _env_creds = ctx.credential_store.get_from_env()

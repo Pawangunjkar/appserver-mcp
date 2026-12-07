@@ -7,14 +7,17 @@ Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from appserver_mcp.families import (
     DatasourceInfo,
     DeploymentInfo,
+    EditOp,
     FamilyAdapter,
     JvmOptionLocation,
+    RestartPlan,
     ThreadPoolInfo,
+    build_marker_edit,
     parse_xml_safe,
     register_adapter,
 )
@@ -228,6 +231,74 @@ class TomcatAdapter(FamilyAdapter):
             r"Server startup in",
             r"org\.apache\.catalina\.startup\.Catalina\.start Server startup",
         ]
+
+    def plan_set_jvm_options(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        add_opts: list[str],
+        remove_opts: list[str],
+        key: str = "jvm_opts",
+    ) -> tuple[list[EditOp], Optional[str]]:
+        base = self._base(target)
+        if not base:
+            return [], "❌ CATALINA_BASE is unknown for this Tomcat target."
+        setenv = f"{base}/bin/setenv.sh"
+        home = (target.home or base).rstrip("/")
+
+        def _extract(inner: str) -> list[str]:
+            m = re.search(r'CATALINA_OPTS="\$\{CATALINA_OPTS:-\}\s*([^"]*)"', inner)
+            return m.group(1).split() if m else []
+
+        def _render(opts: list[str]) -> list[str]:
+            return [f'CATALINA_OPTS="${{CATALINA_OPTS:-}} {" ".join(opts)}"']
+
+        return build_marker_edit(
+            ctx, target, session_name, setenv, key, add_opts, remove_opts,
+            _extract, _render,
+            default_header="#!/bin/sh\n",
+            validate_sh=True,
+            mode_ref=f"{home}/bin/catalina.sh",
+            new_mode="750",
+        )
+
+    def plan_restart(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        action: str = "restart",
+    ) -> tuple[Optional[RestartPlan], Optional[str]]:
+        if target.systemd_unit:
+            u = _p(target.systemd_unit)
+            return (
+                RestartPlan(
+                    action=action,
+                    stop_cmd=f"systemctl stop {u}",
+                    start_cmd=f"systemctl start {u}",
+                    single_restart_cmd=f"systemctl restart {u}",
+                    run_as_owner=False,
+                    notes=f"Managed by systemd ({target.systemd_unit}).",
+                ),
+                None,
+            )
+        base = self._base(target)
+        home = (target.home or base).rstrip("/")
+        if not base or not home:
+            return None, "❌ CATALINA_BASE / CATALINA_HOME unknown for this Tomcat target."
+        stop_cmd = f"CATALINA_BASE={_p(base)} {_p(home + '/bin/shutdown.sh')}"
+        start_cmd = f"CATALINA_BASE={_p(base)} {_p(home + '/bin/startup.sh')}"
+        return (
+            RestartPlan(
+                action=action,
+                stop_cmd=stop_cmd,
+                start_cmd=start_cmd,
+                run_as_owner=True,
+                notes="Runs shutdown.sh, waits for PID exit, then runs startup.sh.",
+            ),
+            None,
+        )
 
 
 register_adapter(TomcatAdapter())

@@ -7,15 +7,21 @@ Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from appserver_mcp.families import (
     DatasourceInfo,
     DeploymentInfo,
+    EditOp,
     FamilyAdapter,
     JvmOptionLocation,
+    RestartPlan,
     ThreadPoolInfo,
+    extract_marker_block,
+    merge_option_tokens,
     register_adapter,
+    remove_marker_block,
+    upsert_marker_block,
 )
 from appserver_mcp.safety import _p, redact_text
 
@@ -144,6 +150,108 @@ class GenericAdapter(FamilyAdapter):
 
     def startup_markers(self) -> list[str]:
         return [r"Started .* in [0-9.]+ seconds"]
+
+    def plan_set_jvm_options(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        add_opts: list[str],
+        remove_opts: list[str],
+        key: str = "jvm_opts",
+    ) -> tuple[list[EditOp], Optional[str]]:
+        refusal = self.refusal_reason(ctx, target, session_name, "jvm_options")
+        if refusal:
+            return [], refusal
+
+        unit = target.systemd_unit
+        dropin = f"/etc/systemd/system/{unit}.d/appserver-mcp.conf"
+        sha = ctx.remote.file_sha256(dropin, owner="", session_name=session_name)
+        if sha.startswith("ERROR:"):
+            return [], f"❌ Could not inspect {dropin}: {sha.removeprefix('ERROR:')}"
+        if sha == "MISSING":
+            old_content = ""
+        else:
+            rres = ctx.remote.read_file(dropin, owner="", session_name=session_name)
+            if not rres.ok:
+                return [], f"❌ Could not read {dropin}: {rres.format()}"
+            old_content = rres.stdout
+
+        # Check existing JAVA_TOOL_OPTIONS on the systemd unit so we merge instead of overwriting
+        env_res = ctx.remote.run(
+            f"systemctl show -p Environment --value {_p(unit)} 2>/dev/null || systemctl show -p Environment {_p(unit)} 2>/dev/null || true",
+            session_name=session_name,
+            timeout=10,
+        )
+        unit_jto: list[str] = []
+        if env_res.ok and env_res.stdout:
+            m_env = re.search(r"JAVA_TOOL_OPTIONS=([^\n]+)", env_res.stdout)
+            if m_env:
+                raw_jto = m_env.group(1).strip().strip('"').strip("'")
+                # Remove any trailing systemd env vars if Environment= has space-separated KEY=VAL
+                for part in raw_jto.split():
+                    if "=" in part and not part.startswith("-"):
+                        break
+                    unit_jto.append(part)
+
+        inner = extract_marker_block(old_content, key)
+        managed_tokens: list[str] = []
+        if inner:
+            m_in = re.search(r'JAVA_TOOL_OPTIONS=([^"\n]+)', inner)
+            if m_in:
+                managed_tokens = m_in.group(1).split()
+
+        base_tokens = managed_tokens if managed_tokens else unit_jto
+        merged = merge_option_tokens(base_tokens, add_opts, remove_opts)
+
+        if not merged:
+            new_content, _ = remove_marker_block(old_content, key)
+        else:
+            body = [f'Environment="JAVA_TOOL_OPTIONS={" ".join(merged)}"']
+            base_text = old_content if old_content else "[Service]\n"
+            if "[Service]" not in base_text:
+                base_text = "[Service]\n" + base_text
+            new_content = upsert_marker_block(base_text, key, body)
+
+        if new_content == old_content:
+            return [], f"ℹ️ No changes needed in {dropin}."
+
+        return [
+            EditOp(
+                path=dropin,
+                old_content=old_content,
+                new_content=new_content,
+                sha256_before=sha,
+                validate_sh=False,
+                new_mode="644",
+                requires_root=True,
+                post_cmd="systemctl daemon-reload",
+            )
+        ], None
+
+    def plan_restart(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        action: str = "restart",
+    ) -> tuple[Optional[RestartPlan], Optional[str]]:
+        refusal = self.refusal_reason(ctx, target, session_name, "restart")
+        if refusal:
+            return None, refusal
+        u = _p(target.systemd_unit)
+        return (
+            RestartPlan(
+                action=action,
+                stop_cmd=f"systemctl stop {u}",
+                start_cmd=f"systemctl start {u}",
+                single_restart_cmd=f"systemctl restart {u}",
+                run_as_owner=False,
+                expected_downtime="10-45s",
+                notes=f"Managed by systemd ({target.systemd_unit}).",
+            ),
+            None,
+        )
 
 
 register_adapter(GenericAdapter())

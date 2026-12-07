@@ -12,13 +12,16 @@ from typing import TYPE_CHECKING, Optional
 from appserver_mcp.families import (
     DatasourceInfo,
     DeploymentInfo,
+    EditOp,
     FamilyAdapter,
     JvmOptionLocation,
+    RestartPlan,
     ThreadPoolInfo,
+    build_marker_edit,
     parse_xml_safe,
     register_adapter,
 )
-from appserver_mcp.safety import _p, redact_text
+from appserver_mcp.safety import _p, _q, redact_text
 
 if TYPE_CHECKING:
     from appserver_mcp.context import AppContext
@@ -256,6 +259,96 @@ class WebLogicAdapter(FamilyAdapter):
 
     def startup_failure_markers(self) -> list[str]:
         return [r"<Error>", r"\bBEA-000362\b", r"\bfailed\b", r"\bException\b"]
+
+    def plan_set_jvm_options(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        add_opts: list[str],
+        remove_opts: list[str],
+        key: str = "jvm_opts",
+    ) -> tuple[list[EditOp], Optional[str]]:
+        refusal = self.refusal_reason(ctx, target, session_name, "jvm_options")
+        if refusal:
+            return [], refusal
+        dom = self._domain(target)
+        if not dom:
+            return [], "❌ WebLogic domain directory is unknown."
+        srv_name = target.server_name or "AdminServer"
+        overrides = f"{dom}/bin/setUserOverrides.sh"
+        scoped_key = f"{key}-{srv_name}"
+
+        def _extract(inner: str) -> list[str]:
+            m = re.search(r'JAVA_OPTIONS="\$\{JAVA_OPTIONS(?::-\})?\}\s*([^"]*)"', inner)
+            return m.group(1).split() if m else []
+
+        def _render(opts: list[str]) -> list[str]:
+            return [
+                f'if [ "${{SERVER_NAME}}" = "{srv_name}" ]; then',
+                f'  JAVA_OPTIONS="${{JAVA_OPTIONS}} {" ".join(opts)}"',
+                "fi",
+            ]
+
+        return build_marker_edit(
+            ctx, target, session_name, overrides, scoped_key, add_opts, remove_opts,
+            _extract, _render,
+            default_header="#!/bin/sh\n",
+            validate_sh=True,
+            mode_ref=f"{dom}/bin/setDomainEnv.sh",
+            new_mode="750",
+        )
+
+    def _admin_info_from_config(self, root) -> tuple[str, str]:
+        if root is None:
+            return "AdminServer", "t3://localhost:7001"
+        admin_name = (root.findtext("admin-server-name") or "AdminServer").strip()
+        for srv in root.findall("./server"):
+            if (srv.findtext("name") or "").strip() == admin_name:
+                addr = (srv.findtext("listen-address") or "localhost").strip() or "localhost"
+                port = (srv.findtext("listen-port") or "7001").strip() or "7001"
+                ssl_elem = srv.find("ssl")
+                ssl_on = ssl_elem is not None and (ssl_elem.findtext("enabled") or "").strip().lower() == "true"
+                if ssl_on:
+                    ssl_port = (ssl_elem.findtext("listen-port") or "7002").strip() or "7002"
+                    return admin_name, f"t3s://{addr}:{ssl_port}"
+                return admin_name, f"t3://{addr}:{port}"
+        return admin_name, "t3://localhost:7001"
+
+    def plan_restart(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        action: str = "restart",
+    ) -> tuple[Optional[RestartPlan], Optional[str]]:
+        refusal = self.refusal_reason(ctx, target, session_name, "restart")
+        if refusal:
+            return None, refusal
+        dom = self._domain(target)
+        srv_name = target.server_name or "AdminServer"
+        out_log = f"{dom}/servers/{srv_name}/logs/{srv_name}.out"
+        root = self._read_config_xml(ctx, target, session_name)
+        admin_name, admin_url = self._admin_info_from_config(root)
+
+        if srv_name == admin_name:
+            stop_cmd = f"{_p(dom + '/bin/stopWebLogic.sh')}"
+            start_cmd = f"nohup {_p(dom + '/bin/startWebLogic.sh')} > {_p(out_log)} 2>&1 < /dev/null &"
+        else:
+            stop_cmd = f"{_p(dom + '/bin/stopManagedWebLogic.sh')} {_q(srv_name)} {_q(admin_url)}"
+            start_cmd = f"nohup {_p(dom + '/bin/startManagedWebLogic.sh')} {_q(srv_name)} {_q(admin_url)} > {_p(out_log)} 2>&1 < /dev/null &"
+
+        return (
+            RestartPlan(
+                action=action,
+                stop_cmd=stop_cmd,
+                start_cmd=start_cmd,
+                run_as_owner=True,
+                expected_downtime="30-120s",
+                notes=f"Uses boot.properties ({'AdminServer' if srv_name == admin_name else f'Managed server via {admin_url}'}).",
+            ),
+            None,
+        )
 
 
 register_adapter(WebLogicAdapter())

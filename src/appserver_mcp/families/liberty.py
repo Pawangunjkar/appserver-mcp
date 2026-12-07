@@ -6,18 +6,21 @@ Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional
 
 from appserver_mcp.families import (
     DatasourceInfo,
     DeploymentInfo,
+    EditOp,
     FamilyAdapter,
     JvmOptionLocation,
+    RestartPlan,
     ThreadPoolInfo,
+    build_marker_edit,
     parse_xml_safe,
     register_adapter,
 )
-from appserver_mcp.safety import _p, redact_text
+from appserver_mcp.safety import _p, _q, redact_text
 
 if TYPE_CHECKING:
     from appserver_mcp.context import AppContext
@@ -196,6 +199,58 @@ class LibertyAdapter(FamilyAdapter):
 
     def startup_failure_markers(self) -> list[str]:
         return [r"\bCWWKZ0002E\b", r" E ", r"\bException\b"]
+
+    def plan_set_jvm_options(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        add_opts: list[str],
+        remove_opts: list[str],
+        key: str = "jvm_opts",
+    ) -> tuple[list[EditOp], Optional[str]]:
+        sdir = self._server_dir(target)
+        if not sdir:
+            return [], "❌ Liberty server directory is unknown."
+        jvm_opts_file = f"{sdir}/jvm.options"
+
+        def _extract(inner: str) -> list[str]:
+            return [line.strip() for line in inner.splitlines() if line.strip() and not line.strip().startswith("#")]
+
+        def _render(opts: list[str]) -> list[str]:
+            return list(opts)
+
+        return build_marker_edit(
+            ctx, target, session_name, jvm_opts_file, key, add_opts, remove_opts,
+            _extract, _render,
+            default_header="",
+            validate_sh=False,
+            new_mode="640",
+        )
+
+    def plan_restart(
+        self,
+        ctx: "AppContext",
+        target: "Target",
+        session_name: str,
+        action: str = "restart",
+    ) -> tuple[Optional[RestartPlan], Optional[str]]:
+        wlp = self._wlp(target)
+        srv = target.server_name or "defaultServer"
+        if not wlp:
+            return None, "❌ Liberty install directory (wlp) is unknown."
+        srv_bin = _p(f"{wlp}/bin/server")
+        return (
+            RestartPlan(
+                action=action,
+                stop_cmd=f"{srv_bin} stop {_q(srv)}",
+                start_cmd=f"{srv_bin} start {_q(srv)}",
+                run_as_owner=True,
+                expected_downtime="10-45s",
+                notes="Uses Liberty `<wlp>/bin/server stop|start`.",
+            ),
+            None,
+        )
 
 
 register_adapter(LibertyAdapter())
