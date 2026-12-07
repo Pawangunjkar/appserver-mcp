@@ -1,0 +1,11 @@
+####<Dec 7, 2026 10:00:05,100 AM IST> <Notice> <WebLogicServer> <host1> <ManagedServer1> <main> <<WLS Kernel>> <> <> <1701923405100> <BEA-000360> <The server started in RUNNING mode.>
+####<Dec 7, 2026 10:15:30,123 AM IST> <Error> <WebLogicServer> <host1> <ManagedServer1> <[ACTIVE] ExecuteThread: '12' for queue: 'weblogic.kernel.Default (self-tuning)'> <<WLS Kernel>> <> <> <1701924330123> <BEA-000337> <[STUCK] ExecuteThread: '12' for queue: 'weblogic.kernel.Default (self-tuning)' has been busy for "615" seconds working on the request "Http Request Information: weblogic.servlet.internal.ServletRequestImpl@1234", which is more than the configured time (StuckThreadMaxTime) of "600" seconds.>
+####<Dec 7, 2026 10:16:10,500 AM IST> <Error> <HTTP> <host1> <ManagedServer1> <[ACTIVE] ExecuteThread: '5' for queue: 'weblogic.kernel.Default (self-tuning)'> <<WLS Kernel>> <> <> <1701924370500> <BEA-101017> <[ServletContext@123] Root cause of ServletException.
+java.lang.IllegalStateException: Order 99120 cannot be billed
+	at com.acme.billing.BillingFacade.charge(BillingFacade.java:102)
+	at weblogic.servlet.internal.WebAppServletContext.execute(WebAppServletContext.java:3718)
+Caused by: java.net.SocketTimeoutException: Read timed out
+	at java.base/sun.nio.ch.NioSocketImpl.timedRead(NioSocketImpl.java:283)
+	at com.acme.payment.GatewayClient.post(GatewayClient.java:55)
+	... 12 more
+>

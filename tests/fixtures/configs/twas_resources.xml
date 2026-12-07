@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xmi:XMI xmi:version="2.0" xmlns:xmi="http://www.omg.org/XMI" xmlns:resources.jdbc="http://www.ibm.com/websphere/appserver/schemas/5.0/resources.jdbc.xmi">
+  <resources.jdbc:JDBCProvider name="DB2 Universal JDBC Driver Provider">
+    <factories xmi:type="resources.jdbc:DataSource" name="OrderDS" jndiName="jdbc/OrderDS" authDataAlias="Node01/db2auth">
+      <propertySet>
+        <resourceProperties name="databaseName" value="ORDERS"/>
+        <resourceProperties name="serverName" value="db2.internal"/>
+        <resourceProperties name="portNumber" value="50000"/>
+      </propertySet>
+      <connectionPool maxConnections="35" minConnections="5"/>
+    </factories>
+  </resources.jdbc:JDBCProvider>
+</xmi:XMI>

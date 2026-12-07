@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Context>
+  <Resource name="jdbc/AppDS" auth="Container" type="jakarta.sql.DataSource"
+            driverClassName="com.mysql.cj.jdbc.Driver"
+            url="jdbc:mysql://appuser:s3cret@mysql.internal:3306/app?password=inlinepass;"
+            username="appuser" password="hidden" maxTotal="30" minIdle="5" maxWaitMillis="3000" />
+</Context>

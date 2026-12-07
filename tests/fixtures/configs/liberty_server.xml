@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<server description="checkout liberty">
+  <featureManager>
+    <feature>servlet-5.0</feature>
+  </featureManager>
+  <executor id="Default Executor" coreThreads="8" maxThreads="64"/>
+  <webApplication id="checkout" location="checkout.war" name="checkout" context-root="/checkout"/>
+  <dataSource id="CheckoutDS" jndiName="jdbc/CheckoutDS">
+    <properties.postgresql serverName="pg.internal" portNumber="5432" databaseName="checkout" user="liberty_app" password="{xor}Lz4sLCwx"/>
+    <connectionManager maxPoolSize="25" minPoolSize="5"/>
+  </dataSource>
+</server>

@@ -1,0 +1,7 @@
+[Unit]
+Description=Checkout Spring Boot API
+
+[Service]
+User=svcapp
+Environment="JAVA_TOOL_OPTIONS=-XX:+UseG1GC"
+ExecStart=/usr/bin/java -Xmx512m -jar /opt/checkout-api/checkout-service.jar

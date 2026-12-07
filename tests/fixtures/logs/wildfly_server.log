@@ -1,0 +1,5 @@
+2026-12-07 10:00:04,500 INFO  [org.jboss.as] (Controller Boot Thread) WFLYSRV0026: WildFly Full 31.0.0.Final started (with errors) in 4120ms - Started 250 of 400 services
+2026-12-07 10:15:30,123 ERROR [org.jboss.jca.core.connectionmanager.pool.strategy.OnePool] (default task-8) IJ000453: Unable to get managed connection for java:jboss/datasources/CheckoutDS
+jakarta.resource.ResourceException: IJ000453: Unable to get managed connection for java:jboss/datasources/CheckoutDS
+	at org.jboss.jca.core.connectionmanager.AbstractConnectionManager.getManagedConnection(AbstractConnectionManager.java:690)
+	at com.acme.checkout.DbHelper.query(DbHelper.java:31)

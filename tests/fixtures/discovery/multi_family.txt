@@ -1,0 +1,126 @@
+@@PORTS_START
+LISTEN 0 100 0.0.0.0:8080 0.0.0.0:* users:(("java",pid=1001,fd=45))
+LISTEN 0 100 0.0.0.0:5005 0.0.0.0:* users:(("java",pid=1001,fd=46))
+LISTEN 0 100 0.0.0.0:7001 0.0.0.0:* users:(("java",pid=2001,fd=50))
+LISTEN 0 100 0.0.0.0:7003 0.0.0.0:* users:(("java",pid=2002,fd=50))
+LISTEN 0 100 127.0.0.1:5011 0.0.0.0:* users:(("java",pid=2002,fd=51))
+LISTEN 0 100 0.0.0.0:9080 0.0.0.0:* users:(("java",pid=3001,fd=52))
+LISTEN 0 100 0.0.0.0:9081 0.0.0.0:* users:(("java",pid=3002,fd=52))
+LISTEN 0 100 0.0.0.0:9443 0.0.0.0:* users:(("java",pid=4001,fd=55))
+LISTEN 0 100 127.0.0.1:5012 0.0.0.0:* users:(("java",pid=4001,fd=56))
+LISTEN 0 100 0.0.0.0:8180 0.0.0.0:* users:(("java",pid=5001,fd=60))
+LISTEN 0 100 0.0.0.0:8280 0.0.0.0:* users:(("java",pid=6001,fd=70))
+@@PORTS_END
+@@CGROUP_MEM
+v2:4294967296
+@@PID 1001
+PPID=1
+USER=tomcat
+ETIMES=3600
+EXE=/usr/lib/jvm/java-8-openjdk/bin/java
+CWD=/opt/tomcat/app1
+CMDLINE=/usr/lib/jvm/java-8-openjdk/bin/java-Dcatalina.base=/opt/tomcat/app1-Dcatalina.home=/opt/tomcat/apache-tomcat-9.0.85-Xms1g-Xmx2g-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=5005-Ddb.password=TopSecret123org.apache.catalina.startup.Bootstrapstart
+RSS=524288 kB
+UNIT=tomcat-app1.service
+PRIVATE_TMP=yes
+@@PID 2001
+PPID=1
+USER=weblogic
+ETIMES=7200
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/u01/domains/prod_domain
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Dweblogic.Name=AdminServer-Xms2g-Xmx4g-Dweblogic.home=/u01/wls/wlserverweblogic.Server
+RSS=1048576 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 2002
+PPID=2000
+USER=weblogic
+ETIMES=5400
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/u01/domains/prod_domain
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Dweblogic.Name=ManagedServer1-Dweblogic.RootDirectory=/u01/domains/prod_domain-Xms2g-Xmx2g-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5011weblogic.Server
+RSS=786432 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 2003
+PPID=2000
+USER=weblogic
+ETIMES=5300
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/u01/domains/prod_domain
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Dweblogic.Name=ManagedServer2-Xms1g-Xmx2g-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=*:5015weblogic.Server
+RSS=600000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 2000
+PPID=1
+USER=weblogic
+ETIMES=9000
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/u01/domains/prod_domain/nodemanager
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Dweblogic.RootDirectory=/u01/domains/prod_domainweblogic.NodeManager
+RSS=128000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 3001
+PPID=1
+USER=wasadmin
+ETIMES=86400
+EXE=/opt/IBM/WebSphere/AppServer/java/8.0/bin/java
+CWD=/opt/IBM/WebSphere/AppServer/profiles/AppSrv01
+CMDLINE=/opt/IBM/WebSphere/AppServer/java/8.0/bin/java-Dwas.install.root=/opt/IBM/WebSphere/AppServer-Duser.install.root=/opt/IBM/WebSphere/AppServer/profiles/AppSrv01-Xms1g-Xmx2gcom.ibm.wsspi.bootstrap.WSPreLauncher-nosplash-applicationcom.ibm.ws.bootstrap.WSLaunchercom.ibm.ws.runtime.WsServer/opt/IBM/WebSphere/AppServer/profiles/AppSrv01/configCell01Node01server1
+RSS=900000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 3002
+PPID=1
+USER=wasadmin
+ETIMES=86400
+EXE=/opt/IBM/WebSphere/AppServer/java/8.0/bin/java
+CWD=/opt/IBM/WebSphere/AppServer/profiles/AppSrv01
+CMDLINE=/opt/IBM/WebSphere/AppServer/java/8.0/bin/java-Dwas.install.root=/opt/IBM/WebSphere/AppServer-Duser.install.root=/opt/IBM/WebSphere/AppServer/profiles/AppSrv01com.ibm.wsspi.bootstrap.WSPreLaunchercom.ibm.ws.bootstrap.WSLaunchercom.ibm.ws.runtime.WsServer/opt/IBM/WebSphere/AppServer/profiles/AppSrv01/configCell01Node01nodeagent
+RSS=200000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 4001
+PPID=1
+USER=liberty
+ETIMES=1200
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/opt/ibm/wlp/usr/servers/checkout
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Xmx1g-javaagent:/opt/ibm/wlp/bin/tools/ws-javaagent.jar-jar/opt/ibm/wlp/bin/tools/ws-server.jarcheckout
+ENV=JAVA_TOOL_OPTIONS=-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5012
+RSS=350000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 5001
+PPID=1
+USER=wildfly
+ETIMES=4000
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/opt/wildfly
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-Djboss.home.dir=/opt/wildfly-Djboss.server.base.dir=/opt/wildfly/standalone-Djboss.server.log.dir=/opt/wildfly/standalone/log-Djboss.server.name=wildfly-node1-Xmx1536m-jar/opt/wildfly/jboss-modules.jarorg.jboss.modules.Main-cstandalone-ha.xml
+RSS=450000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 5002
+PPID=5000
+USER=wildfly
+ETIMES=4000
+EXE=/usr/lib/jvm/jdk-17/bin/java
+CWD=/opt/wildfly
+CMDLINE=/usr/lib/jvm/jdk-17/bin/java-D[Server:server-one]-Djboss.home.dir=/opt/wildfly-Xmx1g-jar/opt/wildfly/jboss-modules.jarorg.jboss.modules.Main
+RSS=300000 kB
+UNIT=
+PRIVATE_TMP=
+@@PID 6001
+PPID=1
+USER=svcapp
+ETIMES=600
+EXE=/usr/lib/jvm/jdk-21/bin/java
+CWD=/opt/checkout-api
+CMDLINE=/usr/lib/jvm/jdk-21/bin/java-Xmx512m-Dlogging.file.name=/var/log/checkout-api/app.log-Dspring.datasource.url=jdbc:postgresql://appuser:Passw0rd!@db.internal:5432/checkout-Dspring.datasource.username=appuser-jar/opt/checkout-api/checkout-service.jar
+RSS=256000 kB
+UNIT=checkout-api.service
+PRIVATE_TMP=no

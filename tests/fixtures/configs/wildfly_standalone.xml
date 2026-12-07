@@ -1,0 +1,27 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<server xmlns="urn:jboss:domain:18.0">
+  <profile>
+    <subsystem xmlns="urn:jboss:domain:datasources:7.0">
+      <datasources>
+        <datasource jndi-name="java:jboss/datasources/CheckoutDS" pool-name="CheckoutDS" enabled="true">
+          <connection-url>jdbc:postgresql://pg.internal:5432/checkout</connection-url>
+          <driver>postgresql</driver>
+          <pool>
+            <min-pool-size>5</min-pool-size>
+            <max-pool-size>30</max-pool-size>
+          </pool>
+          <security>
+            <user-name>wf_user</user-name>
+            <password>SuperSecret</password>
+          </security>
+        </datasource>
+      </datasources>
+    </subsystem>
+    <subsystem xmlns="urn:jboss:domain:io:3.0">
+      <worker name="default" io-threads="4" task-max-threads="64"/>
+    </subsystem>
+  </profile>
+  <deployments>
+    <deployment name="checkout.war" runtime-name="checkout.war" enabled="true"/>
+  </deployments>
+</server>

@@ -1,0 +1,23 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<jdbc-data-source xmlns="http://xmlns.oracle.com/weblogic/jdbc-data-source">
+  <name>AppDS</name>
+  <jdbc-driver-params>
+    <url>jdbc:oracle:thin:@//oradb.internal:1521/ORCL</url>
+    <driver-name>oracle.jdbc.OracleDriver</driver-name>
+    <properties>
+      <property>
+        <name>user</name>
+        <value>checkout_user</value>
+      </property>
+    </properties>
+    <password-encrypted>{AES}AbCdEfGhIjKlMnOpQrStUv==</password-encrypted>
+  </jdbc-driver-params>
+  <jdbc-connection-pool-params>
+    <initial-capacity>5</initial-capacity>
+    <min-capacity>5</min-capacity>
+    <max-capacity>40</max-capacity>
+  </jdbc-connection-pool-params>
+  <jdbc-data-source-params>
+    <jndi-name>jdbc/AppDS</jndi-name>
+  </jdbc-data-source-params>
+</jdbc-data-source>

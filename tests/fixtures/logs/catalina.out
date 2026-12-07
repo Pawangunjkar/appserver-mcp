@@ -1,0 +1,11 @@
+07-Dec-2026 10:00:01.120 INFO [main] org.apache.catalina.startup.Catalina.start Server startup in [1420] milliseconds
+07-Dec-2026 10:12:15.400 WARNING [Catalina-utility-1] org.apache.catalina.valves.StuckThreadDetectionValve.notifyStuckThreadDetected Thread [http-nio-8080-exec-4] has been active for [65012] milliseconds (since [12/7/26 10:11 AM]) to serve the same request for [https://uat.internal/checkout] and may be stuck
+07-Dec-2026 10:14:02.111 ERROR [http-nio-8080-exec-7] com.acme.checkout.OrderService - Failed DB call Authorization: Bearer secretToken123 password=MyDbPassword url=jdbc:postgresql://appuser:Pass123@db.internal:5432/app
+java.sql.SQLTransientConnectionException: HikariPool-1 - Connection is not available, request timed out after 30000ms.
+	at com.zaxxer.hikari.pool.HikariPool.createTimeoutException(HikariPool.java:696)
+	at com.acme.checkout.OrderDao.saveOrder(OrderDao.java:88)
+	at org.apache.catalina.core.ApplicationFilterChain.internalDoFilter(ApplicationFilterChain.java:178)
+07-Dec-2026 10:15:30.123 SEVERE [http-nio-8080-exec-9] org.apache.catalina.core.StandardWrapperValve.invoke Servlet.service() for servlet [dispatcher] threw exception
+java.lang.OutOfMemoryError: Java heap space
+	at java.base/java.util.Arrays.copyOf(Arrays.java:3512)
+	at com.acme.checkout.ReportBuilder.export(ReportBuilder.java:42)

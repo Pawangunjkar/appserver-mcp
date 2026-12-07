@@ -1,0 +1,35 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<domain xmlns="http://xmlns.oracle.com/weblogic/domain" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <name>prod_domain</name>
+  <server>
+    <name>AdminServer</name>
+    <listen-port>7001</listen-port>
+    <listen-address>10.0.0.10</listen-address>
+  </server>
+  <server>
+    <name>ManagedServer1</name>
+    <listen-port>7003</listen-port>
+    <server-start>
+      <arguments>-Xms2g -Xmx2g</arguments>
+    </server-start>
+  </server>
+  <app-deployment>
+    <name>checkout-ear</name>
+    <target>ManagedServer1</target>
+    <module-type>ear</module-type>
+    <source-path>/u01/apps/checkout.ear</source-path>
+    <staging-mode>stage</staging-mode>
+  </app-deployment>
+  <jdbc-system-resource>
+    <name>AppDS</name>
+    <target>ManagedServer1</target>
+    <descriptor-file-name>jdbc/AppDS-jdbc.xml</descriptor-file-name>
+  </jdbc-system-resource>
+  <self-tuning>
+    <max-threads-constraint>
+      <name>CheckoutMaxThreads</name>
+      <count>64</count>
+    </max-threads-constraint>
+  </self-tuning>
+  <admin-server-name>AdminServer</admin-server-name>
+</domain>

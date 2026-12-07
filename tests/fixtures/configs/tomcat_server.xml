@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Server port="8005" shutdown="SHUTDOWN">
+  <GlobalNamingResources>
+    <Resource name="jdbc/GlobalDS" auth="Container" type="javax.sql.DataSource"
+              driverClassName="org.postgresql.Driver"
+              url="jdbc:postgresql://pguser:pgpass@db.internal:5432/global"
+              username="pguser" password="secret" maxTotal="50" maxIdle="10" maxWaitMillis="5000" />
+  </GlobalNamingResources>
+  <Service name="Catalina">
+    <Executor name="tomcatThreadPool" namePrefix="catalina-exec-" maxThreads="150" minSpareThreads="10"/>
+    <Connector port="8080" protocol="HTTP/1.1" executor="tomcatThreadPool"
+               maxThreads="200" minSpareThreads="25" acceptCount="100" connectionTimeout="20000" />
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps" />
+    </Engine>
+  </Service>
+</Server>

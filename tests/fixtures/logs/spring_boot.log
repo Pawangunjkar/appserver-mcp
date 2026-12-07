@@ -1,0 +1,14 @@
+2026-12-07T10:00:04.123+05:30  INFO 6001 --- [main] c.a.c.CheckoutApplication : Started CheckoutApplication in 4.2 seconds (process running for 4.8)
+2026-12-07T10:10:00.100+05:30 ERROR 6001 --- [http-nio-8280-exec-1] c.a.c.PaymentCtrl : Error for company=Acme card=4111111111111111
+java.lang.NoSuchMethodError: 'void com.google.common.base.Preconditions.checkState(boolean)'
+	at com.acme.checkout.LegacyMapper.map(LegacyMapper.java:44)
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:885)
+2026-12-07T10:11:00.100+05:30 ERROR 6001 --- [http-nio-8280-exec-2] c.a.c.OrderCtrl : Failed order 1001
+java.lang.NullPointerException: Cannot invoke "com.acme.model.Cart.getItems()" because "cart" is null
+	at com.acme.checkout.CartService.total(CartService.java:77)
+2026-12-07T10:12:00.100+05:30 ERROR 6001 --- [http-nio-8280-exec-3] c.a.c.OrderCtrl : Failed order 2048
+java.lang.NullPointerException: Cannot invoke "com.acme.model.Cart.getItems()" because "cart" is null
+	at com.acme.checkout.CartService.total(CartService.java:77)
+2026-12-07T10:13:00.100+05:30 ERROR 6001 --- [http-nio-8280-exec-4] c.a.c.OrderCtrl : Failed order 9a1b2c3d-4e5f-6789-abcd-0123456789ef
+java.lang.NullPointerException: Cannot invoke "com.acme.model.Cart.getItems()" because "cart" is null
+	at com.acme.checkout.CartService.total(CartService.java:77)
