@@ -31,6 +31,7 @@ from appserver_mcp.ops_tools import register_ops_tools
 from appserver_mcp.prompts import register_prompts
 from appserver_mcp.safety import _HOST_RE, _NAME_RE, _USER_RE, _clamp, _guarded, _p, _q, _valid
 from appserver_mcp.server_tools import register_server_tools
+from appserver_mcp.triage_tools import register_triage_tools
 
 
 # ============================================================
@@ -46,7 +47,9 @@ mcp = FastMCP(
         "Pass target (alias or PID) to every other tool; it may be omitted when the host runs one JVM. "
         "Changes (JVM options, restarts, heap dumps, JFR, JDWP) use a two-step plan: call once to get "
         "a preview and plan_id, show it to the user, then call again with plan_id and confirm=true "
-        "only after the user approves. jdwp_* tools need APPSERVER_ENABLE_DEBUG=true."
+        "only after the user approves. jdwp_* tools need APPSERVER_ENABLE_DEBUG=true. "
+        "For an exception, start with jdwp_plan_from_stacktrace (or the debug_from_stacktrace prompt) "
+        "and finish with appserver_incident_report."
     ),
 )
 
@@ -57,6 +60,7 @@ register_server_tools(mcp, ctx)
 register_jvm_tools(mcp, ctx)
 register_ops_tools(mcp, ctx)
 register_jdwp_tools(mcp, ctx)
+register_triage_tools(mcp, ctx)
 register_prompts(mcp, ctx)
 
 # Auto-connect if SSH_HOST env var is set (matches linux-ssh-mcp behaviour)

@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- **`jdwp_plan_from_stacktrace`:** turns a pasted stack trace into a debug plan. It follows `Caused by:` to the root cause, ranks breakpoint locations in application code (root-cause frames first; framework, proxy and no-line frames skipped), names the exception to catch with a package filter, and points at the matching playbook. With `debug_session` it checks which classes are already loaded.
+- **`appserver_incident_report`:** a redacted Markdown report with the target, exception chain, snapshots captured by `jdwp_wait_for_hits`, audited actions, the root cause and fix, and a cleanup check. `save=true` writes it under `<cache dir>/reports/`.
+- **5 prompts:** `debug_from_stacktrace` (the full plan → evidence → capture → cleanup → report workflow) and 4 playbooks ported from PulseJDWP skills: `debug_null_pointer`, `debug_deadlock`, `debug_kafka_deserialization`, `debug_spring_transaction`.
+
+### Fixed
+- **JDWP suspend mode could leave a thread suspended forever.** When a second thread hit a suspend-mode breakpoint while another was already held, the first thread lost its watchdog and stayed suspended until detach. Only one thread is now held at a time; later hits from other threads are captured as snapshots and resumed immediately, with a notice in `jdwp_wait_for_hits`.
+- **`appserver_restart` apply call could escalate to a force kill.** `force` and `wait_seconds` are now stored in the approved plan. An apply call whose `force` differs from the preview is refused, and the preview states whether a force kill will happen.
+- **`appserver_set_jvm_option` apply needed `add`/`remove` repeated.** The apply call now needs only `plan_id` and `confirm=true`. Options passed on the apply call must match the approved plan.
+- **Restart could start a second server instance when the SSH user is not the JVM owner.** The process-alive check used `kill -0`, which fails with EPERM for a non-owner and was read as "process exited". It now uses `ps -p` (zombies count as exited; an unreadable result counts as alive). The force-kill ownership check now uses the full user name from `/proc` and also checks the process belongs to this target's home/base directory.
+- Passing a `plan_id` from a different tool to `appserver_set_jvm_option`, `jdwp_enable` or `jdwp_disable` now returns a clear error instead of a `KeyError`.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

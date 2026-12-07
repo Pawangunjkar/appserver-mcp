@@ -15,7 +15,7 @@ public class SampleApp {
         app.items.add("item-2");
         Thread worker = new Thread(app::runLoop, "sample-worker");
         worker.setDaemon(false);
-        worker.start();
+        worker.start(); SecondWorker.start(app); // same line: keeps breakpoint line numbers stable
         worker.join();
     }
 
@@ -68,5 +68,29 @@ public class SampleApp {
 class LateClass {
     static int ping(int v) {
         return v + 1;
+    }
+}
+
+/** A second thread calling process(), so two threads can hit the same breakpoint. */
+class SecondWorker {
+    static void start(SampleApp app) {
+        Thread t = new Thread(() -> {
+            int n = 0;
+            while (true) {
+                try {
+                    n++;
+                    app.process(1000 + n, "second-customer");
+                    if (n % 5 == 0) {
+                        System.out.println("HEARTBEAT2=" + n);
+                        System.out.flush();
+                    }
+                    Thread.sleep(200);
+                } catch (InterruptedException ie) {
+                    break;
+                }
+            }
+        }, "sample-worker-2");
+        t.setDaemon(true);
+        t.start();
     }
 }

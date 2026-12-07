@@ -282,6 +282,97 @@ class OpsAndEditsTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_set_jvm_option_applies_with_only_plan_id_and_confirm(self):
+        """The apply call must not need add/remove repeated; mismatching options are refused."""
+        setenv = "/opt/tomcat/app1/bin/setenv.sh"
+
+        async def run():
+            tool = server.mcp._tool_manager.get_tool("appserver_set_jvm_option").fn
+            prev = await tool(target="tomcat-app1", add="-XX:+UseStringDeduplication", session_name="uat")
+            pid = _extract_plan_id(prev)
+
+            mismatch = await tool(
+                target="tomcat-app1", add="-XX:+AlwaysPreTouch", plan_id=pid, confirm=True, session_name="uat"
+            )
+            self.assertIn("differ from approved plan", mismatch)
+            self.assertNotIn("UseStringDeduplication", self.vfs.files[setenv])
+
+            applied = await tool(target="tomcat-app1", plan_id=pid, confirm=True, session_name="uat")
+            self.assertIn("✅ Updated JVM options", applied)
+            self.assertIn("-XX:+UseStringDeduplication", self.vfs.files[setenv])
+
+        asyncio.run(run())
+
+    def test_restart_apply_cannot_escalate_to_force(self):
+        """force comes from the approved preview; a confirm call with force=True is refused."""
+
+        async def run():
+            rtool = server.mcp._tool_manager.get_tool("appserver_restart").fn
+            prev = await rtool(target="tomcat-app1", session_name="uat")
+            self.assertIn("no force kill", prev)
+            pid = _extract_plan_id(prev)
+
+            refused = await rtool(target="tomcat-app1", plan_id=pid, confirm=True, force=True, session_name="uat")
+            self.assertIn("differs from approved plan", refused)
+            self.assertFalse(any(c.startswith("systemctl") and "restart" in c for c in self.fake.commands))
+            # The refused call did not consume the plan.
+            plist = server.mcp._tool_manager.get_tool("appserver_list_plans").fn()
+            self.assertIn(pid, plist)
+
+            forced_prev = await rtool(target="tomcat-app1", force=True, session_name="uat")
+            self.assertIn("FORCE", forced_prev)
+
+        asyncio.run(run())
+
+    def test_pid_checks_work_when_ssh_user_is_not_the_owner(self):
+        """`kill -0` as a non-owner fails with EPERM; the alive check must not read that as 'exited'."""
+        from appserver_mcp.families import RestartPlan
+        from appserver_mcp.ops_tools import _pid_alive, _verify_pid_belongs_to_target, execute_restart_plan
+
+        server.ctx.remote._ssh_user_override = "pawan"  # personal account, not the 'tomcat' owner
+        state = {"stat": "S\n"}
+        self.fake.rules.insert(
+            0, (re.compile(r"^ps -p 1001 -o stat="), lambda c, s: CommandResult(stdout=state["stat"], exit_code=0))
+        )
+        self.fake.rules.insert(0, (re.compile(r"^ps -p 4242 -o stat="), CommandResult(stdout="", exit_code=1)))
+        self.fake.rules.insert(0, (re.compile(r"^ps -p 4343 -o stat="), CommandResult(stdout="Z\n", exit_code=0)))
+        self.fake.rules.insert(0, (re.compile(r"^ps -p 4444 -o stat="), CommandResult(error="❌ SSH error")))
+        self.fake.rules.insert(
+            0,
+            (
+                re.compile(r"^stat -c %U /proc/1001"),
+                CommandResult(
+                    stdout="tomcat\n/usr/lib/jvm/java/bin/java -Dcatalina.base=/opt/tomcat/app1 org.apache.catalina.startup.Bootstrap start ",
+                    exit_code=0,
+                ),
+            ),
+        )
+        self.fake.rules.insert(
+            0,
+            (re.compile(r"^stat -c %U /proc/1002"), CommandResult(stdout="someoneelse\n/usr/bin/java -jar x.jar", exit_code=0)),
+        )
+        self.fake.add_rule(r"STOPCMD", CommandResult(exit_code=0))
+        self.fake.add_rule(r"STARTCMD", CommandResult(exit_code=0))
+
+        tgt, err = server.ctx.targets.resolve("tomcat-app1", session_name="uat")
+        self.assertIsNone(err)
+
+        self.assertTrue(_pid_alive(server.ctx, 1001, "uat"))
+        self.assertFalse(_pid_alive(server.ctx, 4242, "uat"))  # gone
+        self.assertFalse(_pid_alive(server.ctx, 4343, "uat"))  # zombie
+        self.assertTrue(_pid_alive(server.ctx, 4444, "uat"))  # unknown -> assume alive (safe)
+        self.assertFalse(any("kill -0" in c for c in self.fake.commands))
+
+        self.assertTrue(_verify_pid_belongs_to_target(server.ctx, tgt, 1001, "uat"))
+        self.assertFalse(_verify_pid_belongs_to_target(server.ctx, tgt, 1002, "uat"))
+
+        # Old process still running after stop, force=False: report and never run the start command.
+        rplan = RestartPlan(action="restart", stop_cmd="STOPCMD", start_cmd="STARTCMD", run_as_owner=True)
+        ok, msg = execute_restart_plan(server.ctx, tgt, rplan, "uat", force=False, wait_seconds=5)
+        self.assertFalse(ok)
+        self.assertIn("did not exit", msg)
+        self.assertFalse(any("STARTCMD" in c for c in self.fake.commands))
+
     def test_validation_rejects_jdwp_and_conflicts_and_sh_failure_restores(self):
         async def run():
             tool = server.mcp._tool_manager.get_tool("appserver_set_jvm_option").fn

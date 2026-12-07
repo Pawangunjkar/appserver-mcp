@@ -248,7 +248,7 @@ def register_jdwp_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                     return "❌ confirm=true is required to apply a plan."
                 pending = {p.plan_id: p for p in ctx.plans.list_pending()}
                 cand = pending.get(plan_id.strip())
-                cur_hashes = _current_hashes(ctx, tgt, cand.payload["edits"], clean_session) if cand else {}
+                cur_hashes = _current_hashes(ctx, tgt, cand.payload.get("edits", []), clean_session) if cand else {}
                 plan, verr = ctx.plans.validate(
                     plan_id, "jdwp_enable", clean_session, tgt.alias, current_hashes=cur_hashes
                 )
@@ -382,7 +382,7 @@ def register_jdwp_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                     return "❌ confirm=true is required to apply a plan."
                 pending = {p.plan_id: p for p in ctx.plans.list_pending()}
                 cand = pending.get(plan_id.strip())
-                cur_hashes = _current_hashes(ctx, tgt, cand.payload["edits"], clean_session) if cand else {}
+                cur_hashes = _current_hashes(ctx, tgt, cand.payload.get("edits", []), clean_session) if cand else {}
                 plan, verr = ctx.plans.validate(
                     plan_id, "jdwp_disable", clean_session, tgt.alias, current_hashes=cur_hashes
                 )
@@ -772,6 +772,9 @@ def register_jdwp_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
 
         def _work() -> str:
             snaps = dbg.wait_for_hits(timeout_seconds=wait_s, max_hits=cap)
+            from appserver_mcp.triage_tools import record_snapshots
+
+            record_snapshots(ctx, dbg, snaps)
             notices = list(dbg.async_notices)
             dbg.async_notices.clear()
             if not snaps:

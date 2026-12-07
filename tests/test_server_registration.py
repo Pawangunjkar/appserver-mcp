@@ -1,5 +1,5 @@
 """
-Verify exact registration of all 47 tools and 3 prompts, docstrings with Args:, and ToolAnnotations.
+Verify exact registration of all 49 tools and 8 prompts, docstrings with Args:, and ToolAnnotations.
 
 Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 """
@@ -78,19 +78,27 @@ EXPECTED_TOOLS = {
     "jdwp_step",
     "jdwp_inspect",
     "jdwp_resume",
+    # Category 8 (2)
+    "jdwp_plan_from_stacktrace",
+    "appserver_incident_report",
 }
 
 EXPECTED_PROMPTS = {
     "triage_slow_or_hung_server",
     "triage_exception",
     "safe_remote_debug",
+    "debug_null_pointer",
+    "debug_deadlock",
+    "debug_kafka_deserialization",
+    "debug_spring_transaction",
+    "debug_from_stacktrace",
 }
 
 
 class ServerRegistrationTests(unittest.TestCase):
-    def test_exact_47_tools_and_3_prompts_with_docs_and_annotations(self):
+    def test_exact_49_tools_and_8_prompts_with_docs_and_annotations(self):
         tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
-        self.assertEqual(len(tools), 47)
+        self.assertEqual(len(tools), 49)
         self.assertEqual(set(tools.keys()), EXPECTED_TOOLS)
 
         for name, tool in tools.items():

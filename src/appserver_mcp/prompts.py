@@ -1,5 +1,6 @@
 """
-MCP Prompts (3 guided triage/debugging workflows).
+MCP Prompts: 3 guided triage workflows, 4 debugging playbooks, and the
+stack-trace-to-incident-report workflow.
 
 Author: Pawan Gunjkar (pawangunjkar@gmail.com)
 """
@@ -8,13 +9,54 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from appserver_mcp.playbooks import PLAYBOOKS, Playbook, render_playbook
+
 if TYPE_CHECKING:
     from mcp.server.fastmcp import FastMCP
     from appserver_mcp.context import AppContext
 
 
+def _register_playbook(mcp: "FastMCP", pb: Playbook) -> None:
+    def _prompt(target: str = "", session_name: str = "default", stack_trace: str = "") -> str:
+        return render_playbook(pb, target, session_name, stack_trace)
+
+    mcp.prompt(
+        name=pb.prompt,
+        description=f"Playbook: {pb.title}. Triggers: {', '.join(pb.triggers)}.",
+    )(_prompt)
+
+
 def register_prompts(mcp: "FastMCP", ctx: "AppContext") -> None:
-    """Register the 3 standard MCP prompts on `mcp`."""
+    """Register the 8 MCP prompts on `mcp`."""
+    for pb in PLAYBOOKS:
+        _register_playbook(mcp, pb)
+
+    @mcp.prompt()
+    def debug_from_stacktrace(stack_trace: str, target: str = "", session_name: str = "default") -> str:
+        """Full workflow: evidence, breakpoint plan from a stack trace, snapshot capture, diagnosis, cleanup and incident report."""
+        tgt = repr(target) if target else "<target>"
+        sess = repr(session_name)
+        return (
+            f"Debug this Java exception on target {tgt} (session {sess}). Read-only steps first; "
+            "every change needs a preview and the user's approval.\n\n"
+            "```\n" + stack_trace.strip()[:8000] + "\n```\n\n"
+            f"1. Plan: jdwp_plan_from_stacktrace(stack_trace=<the trace above>). It gives the root cause, "
+            "the ranked breakpoint locations, the exception to catch, and the matching playbook prompt. Follow that playbook's rules.\n"
+            f"2. Evidence: appserver_exception_summary(target={tgt}, session_name={sess}) for count and first/last seen; "
+            f"appserver_health_signals(target={tgt}, session_name={sess}); appserver_list_deployments(target={tgt}, session_name={sess}) "
+            "to see whether it started after a deployment. If the evidence already explains the bug, stop here and report.\n"
+            f"3. JDWP: jdwp_status(target={tgt}, session_name={sess}). If it is off, jdwp_enable gives a preview and plan_id; "
+            "show it, apply only after approval, and restart only with appserver_restart's own approved plan.\n"
+            f"4. Capture: jdwp_attach(target={tgt}, session_name={sess}); call jdwp_plan_from_stacktrace again with "
+            "debug_session to check the classes are loaded; set the snapshot breakpoints and the exception catch it lists; "
+            "jdwp_wait_for_hits(debug_session=..., timeout_seconds=60). Ask the user to reproduce the request if nothing arrives.\n"
+            "5. Diagnose from captured values only: name the bad value, where it came from, and the fix. "
+            "Say which conclusions are confirmed by a snapshot and which are inferred.\n"
+            "6. Clean up: jdwp_clear_breakpoint, jdwp_detach, and offer jdwp_disable (it needs a restart, so ask).\n"
+            f"7. Report: appserver_incident_report(target={tgt}, session_name={sess}, stack_trace=<the trace>, "
+            "root_cause=..., fix=..., findings=..., save=true)."
+        )
+
 
     @mcp.prompt()
     def triage_slow_or_hung_server(target: str, session_name: str = "default") -> str:

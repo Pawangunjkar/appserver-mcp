@@ -405,6 +405,12 @@ class DebugSession:
                 summary=msg,
                 result="ok",
             )
+        elif etype == "suspend_skipped":
+            self.async_notices.append(
+                f"ℹ️ Breakpoint {ev.get('bp_id', '?')} hit on thread '{ev.get('thread', '?')}' was captured as a "
+                f"snapshot and resumed, because thread '{ev.get('held_thread', '?')}' is already suspended. "
+                "Resume it (jdwp_resume) to hold the next hit."
+            )
         elif etype in ("expired", "breakpoint_armed", "catch_armed", "vm_gone"):
             self.async_notices.append(f"ℹ️ {etype}: {json.dumps(ev)}")
             if etype == "vm_gone":

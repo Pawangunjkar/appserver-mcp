@@ -730,6 +730,39 @@ public class AppServerDebug {
             emit(snap);
             spec.hits++;
             boolean hold = "suspend".equals(spec.mode);
+            // Only one thread may be held at a time. If a different thread is already held,
+            // this hit is captured as a snapshot and resumed at once; otherwise the earlier
+            // thread would lose its watchdog and stay suspended until detach.
+            boolean otherHeld = false;
+            if (suspendedThread != null && !suspendedThread.equals(ev.thread())) {
+                try {
+                    otherHeld = suspendedThread.isSuspended();
+                } catch (Exception ex) {
+                    otherHeld = false;
+                }
+                if (!otherHeld) {
+                    // The previously held thread is running again (e.g. a step timed out); forget it.
+                    cancelWatchdogLocked();
+                    suspendedThread = null;
+                }
+            }
+            if (hold && otherHeld) {
+                hold = false;
+                String heldName;
+                try {
+                    heldName = suspendedThread.name();
+                } catch (Exception ex) {
+                    heldName = "?";
+                }
+                String thisName;
+                try {
+                    thisName = ev.thread().name();
+                } catch (Exception ex) {
+                    thisName = "?";
+                }
+                emit("{\"id\":\"async\",\"event\":\"suspend_skipped\",\"bp_id\":\"" + esc(spec.id)
+                    + "\",\"thread\":\"" + esc(thisName) + "\",\"held_thread\":\"" + esc(heldName) + "\"}");
+            }
             if (hold) {
                 suspendedThread = ev.thread();
                 armWatchdogLocked(suspendedThread);

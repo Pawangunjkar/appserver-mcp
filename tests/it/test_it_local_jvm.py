@@ -78,6 +78,8 @@ class LocalJvmAndJdiIntegrationTests(unittest.TestCase):
             errors="replace",
         )
         heartbeats: list[int] = []
+        heartbeats2: list[int] = []
+        self.heartbeats2 = heartbeats2
 
         def _drain():
             assert proc.stdout is not None
@@ -85,6 +87,9 @@ class LocalJvmAndJdiIntegrationTests(unittest.TestCase):
                 m = re.search(r"HEARTBEAT=(\d+)", line)
                 if m:
                     heartbeats.append(int(m.group(1)))
+                m2 = re.search(r"HEARTBEAT2=(\d+)", line)
+                if m2:
+                    heartbeats2.append(int(m2.group(1)))
 
         threading.Thread(target=_drain, daemon=True).start()
         return proc, heartbeats
@@ -258,6 +263,78 @@ class LocalJvmAndJdiIntegrationTests(unittest.TestCase):
             # 7. Detach leaves SampleApp running
             dbg.close()
             self.assertIsNone(proc.poll(), "SampleApp should stay alive after detach")
+        finally:
+            dbg.close()
+            self._stop_proc(proc)
+
+    def test_suspend_second_thread_hit_is_not_left_suspended(self):
+        """Two threads hit one suspend breakpoint: only the first is held; the other must keep running."""
+        jdwp_port = _free_local_port()
+        proc, heartbeats = self._start_sample_app(jdwp_port=jdwp_port)
+        heartbeats2 = self.heartbeats2
+
+        tmp_cache = Path(tempfile.mkdtemp())
+        ctx = AppContext.from_env()
+        ctx.settings = Settings(
+            cache_dir=tmp_cache,
+            audit_log_path=tmp_cache / "audit.jsonl",
+            enable_debug=True,
+            allow_suspend=True,
+            # Long watchdog so the test proves the fix, not the watchdog.
+            suspend_timeout_seconds=120,
+        )
+
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and not (heartbeats and heartbeats2):
+            time.sleep(0.1)
+
+        dbg = DebugSession(
+            debug_session_id="dbg-it02",
+            ssh_session_name="local",
+            target_alias="sample-app",
+            ctx=ctx,
+            direct_port=jdwp_port,
+        )
+        try:
+            ok, msg = dbg.start()
+            self.assertTrue(ok, msg)
+
+            evs, _ = dbg.send_command(
+                "break",
+                {"class": "com.example.sample.SampleApp", "line": 50, "mode": "suspend", "hits": 2, "expires": 60},
+            )
+            self.assertEqual(evs[0]["event"], "breakpoint", evs)
+
+            hits: list = []
+            collect_end = time.monotonic() + 10.0
+            while len(hits) < 2 and time.monotonic() < collect_end:
+                hits.extend(dbg.wait_for_hits(timeout_seconds=2, max_hits=2 - len(hits)))
+            self.assertEqual(len(hits), 2, f"Expected both threads to hit: {hits}")
+            self.assertEqual(len({h.get("thread") for h in hits}), 2, "Hits should come from two different threads")
+            # The notice line follows the hit line; give the reader thread a moment to process it.
+            notice_end = time.monotonic() + 3.0
+            while time.monotonic() < notice_end and not any(
+                "captured as a snapshot and resumed" in n for n in dbg.async_notices
+            ):
+                time.sleep(0.1)
+            self.assertTrue(
+                any("captured as a snapshot and resumed" in n for n in dbg.async_notices),
+                f"Expected a suspend_skipped notice: {dbg.async_notices}",
+            )
+
+            # Exactly one worker is held; the other keeps beating.
+            hb1, hb2 = heartbeats[-1], heartbeats2[-1]
+            time.sleep(2.5)
+            advanced = [heartbeats[-1] > hb1, heartbeats2[-1] > hb2]
+            self.assertEqual(sorted(advanced), [False, True], f"Expected one held, one running: {advanced}")
+
+            # One resume must release the held thread; afterwards both workers run.
+            r_evs, _ = dbg.send_command("resume")
+            self.assertEqual(r_evs[0]["event"], "resume", r_evs)
+            hb1, hb2 = heartbeats[-1], heartbeats2[-1]
+            time.sleep(2.5)
+            self.assertGreater(heartbeats[-1], hb1, "sample-worker still suspended after resume")
+            self.assertGreater(heartbeats2[-1], hb2, "sample-worker-2 still suspended after resume")
         finally:
             dbg.close()
             self._stop_proc(proc)

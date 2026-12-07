@@ -78,10 +78,23 @@ PHASE_5_TOOLS = PHASE_4_TOOLS | {
     "jdwp_resume",
 }
 
+PHASE_7_TOOLS = PHASE_5_TOOLS | {
+    "jdwp_plan_from_stacktrace",
+    "appserver_incident_report",
+}
+
 EXPECTED_PROMPTS = {
     "triage_slow_or_hung_server",
     "triage_exception",
     "safe_remote_debug",
+}
+
+PHASE_7_PROMPTS = EXPECTED_PROMPTS | {
+    "debug_null_pointer",
+    "debug_deadlock",
+    "debug_kafka_deserialization",
+    "debug_spring_transaction",
+    "debug_from_stacktrace",
 }
 
 TOOLS_BY_PHASE = {
@@ -91,6 +104,7 @@ TOOLS_BY_PHASE = {
     4: PHASE_4_TOOLS,
     5: PHASE_5_TOOLS,
     6: PHASE_5_TOOLS,
+    7: PHASE_7_TOOLS,
 }
 
 
@@ -126,8 +140,9 @@ async def run_smoke(phase: int, executable: str | None) -> int:
 
             prompts_res = await session.list_prompts()
             prompt_names = {p.name for p in prompts_res.prompts}
-            if phase >= 5 and prompt_names != EXPECTED_PROMPTS:
-                print(f"Prompt mismatch: got {sorted(prompt_names)}, expected {sorted(EXPECTED_PROMPTS)}", file=sys.stderr)
+            want_prompts = PHASE_7_PROMPTS if phase >= 7 else EXPECTED_PROMPTS
+            if phase >= 5 and prompt_names != want_prompts:
+                print(f"Prompt mismatch: got {sorted(prompt_names)}, expected {sorted(want_prompts)}", file=sys.stderr)
                 return 1
 
             env_res = await session.call_tool("appserver_check_environment", {})
@@ -149,7 +164,7 @@ async def run_smoke(phase: int, executable: str | None) -> int:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--phase", type=int, default=6, choices=sorted(TOOLS_BY_PHASE))
+    parser.add_argument("--phase", type=int, default=7, choices=sorted(TOOLS_BY_PHASE))
     parser.add_argument("--executable", default="")
     args = parser.parse_args()
     raise SystemExit(asyncio.run(run_smoke(args.phase, args.executable or None)))

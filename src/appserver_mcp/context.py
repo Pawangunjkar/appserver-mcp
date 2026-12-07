@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -143,6 +144,8 @@ class AppContext:
     audit: AuditLog
     targets: Any = None
     debug_sessions: dict[str, Any] = field(default_factory=dict)
+    # Snapshots delivered by jdwp_wait_for_hits, kept for appserver_incident_report.
+    recent_snapshots: deque = field(default_factory=lambda: deque(maxlen=50))
 
     @classmethod
     def from_env(cls) -> "AppContext":

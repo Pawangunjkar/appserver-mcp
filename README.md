@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart LR
-    Client["AI Client\n(Claude Code / Cursor / Antigravity / Copilot)"] -->|stdio / HTTP| MCP["appserver-mcp\n(47 tools + 3 prompts)"]
+    Client["AI Client\n(Claude Code / Cursor / Antigravity / Copilot)"] -->|stdio / HTTP| MCP["appserver-mcp\n(49 tools + 8 prompts)"]
     MCP -->|SSH exec & SFTP| Host["Remote Linux Host"]
     Host --> JVM1["Tomcat / WebLogic / WebSphere\nLiberty / WildFly / Spring Boot JVMs"]
     MCP -.->|Opt-in JDI Helper\nAppServerDebug.java| Tunnel["SSHTunnel\n127.0.0.1:0 -> 127.0.0.1:jdwp_port"]
@@ -157,7 +157,7 @@ Add to `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or `~/Library/App
 
 ---
 
-## 📖 Complete Tool Reference (47 Tools + 3 Prompts)
+## 📖 Complete Tool Reference (49 Tools + 8 Prompts)
 
 ### Category 1: Sessions & Environment (4 tools)
 | Tool | Changes things? | Description |
@@ -234,10 +234,22 @@ Add to `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or `~/Library/App
 | `jdwp_inspect` | No | Inspect local or `this.field` path on a suspended thread (no method calls) |
 | `jdwp_resume` | Resumes thread | Resume the thread suspended by this debug session |
 
+### Category 8: Triage (2 tools)
+| Tool | Changes things? | Description |
+|---|---|---|
+| `jdwp_plan_from_stacktrace` | No | Parse a pasted stack trace (follows `Caused by:` to the root cause), rank snapshot-breakpoint locations in your code, name the exception to catch and the matching playbook; with `debug_session` it also checks which classes are loaded |
+| `appserver_incident_report` | Local file only (`save=true`) | Markdown report: target, exception chain, captured snapshots, audited actions, your root cause and fix, and a cleanup check (debug session still attached, JDWP still enabled) |
+
 ### MCP Prompts
 - `triage_slow_or_hung_server(target, session_name)`
 - `triage_exception(target, exception_text, session_name)`
 - `safe_remote_debug(target, location, session_name)`
+- `debug_from_stacktrace(stack_trace, target, session_name)`: plan, evidence, snapshot capture, diagnosis, cleanup, incident report
+- Playbooks (`target`, `session_name`, optional `stack_trace`):
+  - `debug_null_pointer`: find the null variable from the root-cause frame
+  - `debug_deadlock`: lock cycles and contention from thread dumps
+  - `debug_kafka_deserialization`: topic/partition/offset and payload type of the failing record
+  - `debug_spring_transaction`: rollback-only causes and the `@Transactional` boundary
 
 ---
 

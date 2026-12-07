@@ -133,22 +133,52 @@ def _run_plan_cmd(ctx: "AppContext", target: Target, cmd: str, run_as_owner: boo
 
 
 def _pid_alive(ctx: "AppContext", pid: int, session_name: str) -> bool:
+    """
+    True while `pid` exists and is not a zombie.
+
+    Uses `ps -p`, which works for any user. `kill -0` must not be used here: run by an SSH
+    user who does not own the JVM it fails with EPERM, which would look like "process gone"
+    and let a restart start a second copy of the server. If the check itself cannot run
+    (SSH error), report the process as alive so callers wait or refuse instead of starting.
+    """
     if pid <= 1:
         return False
-    res = ctx.remote.run(f"kill -0 {int(pid)} 2>/dev/null", session_name=session_name, timeout=10)
-    return res.ok
+    res = ctx.remote.run(f"ps -p {int(pid)} -o stat= 2>/dev/null", session_name=session_name, timeout=10)
+    if res.error or res.timed_out:
+        return True
+    state = res.stdout.strip()
+    if res.exit_code != 0 or not state:
+        return False
+    return not state.startswith("Z")
 
 
 def _verify_pid_belongs_to_target(ctx: "AppContext", target: Target, pid: int, session_name: str) -> bool:
+    """Confirm `pid` is a java process owned by the target's owner before any signal is sent."""
     if pid <= 1:
         return False
-    res = ctx.remote.run(f"ps -p {int(pid)} -o user=,args= 2>/dev/null || true", session_name=session_name, timeout=10)
+    # stat %U gives the full user name (ps truncates long names to 7 chars + '+').
+    res = ctx.remote.run(
+        f"stat -c %U /proc/{int(pid)} 2>/dev/null && tr '\\0' ' ' < /proc/{int(pid)}/cmdline 2>/dev/null",
+        session_name=session_name,
+        timeout=10,
+    )
     if not res.ok or not res.stdout.strip():
         return False
-    line = res.stdout.strip()
-    if target.owner and not line.startswith(target.owner):
+    lines = res.stdout.strip().splitlines()
+    user = lines[0].strip()
+    args = " ".join(lines[1:])
+    if target.owner and user != target.owner:
         return False
-    return "java" in line.lower()
+    if "java" not in args.lower():
+        return False
+    marker = (target.base or target.home or "").rstrip("/")
+    if marker and marker not in args:
+        cwd = ctx.remote.run_as(
+            target.owner, f"readlink /proc/{int(pid)}/cwd 2>/dev/null", session_name=session_name, timeout=10
+        )
+        if not (cwd.ok and cwd.stdout.strip().rstrip("/") == marker):
+            return False
+    return True
 
 
 def wait_for_target_healthy(
@@ -328,8 +358,10 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
 
         Args:
             target: Target alias or PID (optional if single non-helper JVM)
-            add: Space-separated JVM options to add (e.g., '-Xmx4g -XX:+HeapDumpOnOutOfMemoryError')
-            remove: Space-separated JVM options to remove (only options added by appserver-mcp)
+            add: Space-separated JVM options to add (e.g., '-Xmx4g -XX:+HeapDumpOnOutOfMemoryError').
+                Needed on the preview call only; the apply call uses the approved plan.
+            remove: Space-separated JVM options to remove (only options added by appserver-mcp).
+                Needed on the preview call only.
             plan_id: Plan ID from the preview call
             confirm: Must be True together with plan_id to apply edits
             allow_protected: Required on protected sessions
@@ -344,10 +376,6 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
         if perr:
             return perr
 
-        add_opts, rem_opts, val_err = _validate_option_lists(add, remove)
-        if val_err:
-            return val_err
-
         def _work() -> str:
             tgt, err = ctx.targets.resolve(target, session_name=clean_session)
             if err or tgt is None:
@@ -357,10 +385,19 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
             if plan_id:
                 if not confirm:
                     return "❌ confirm=true is required to apply a plan."
-                # Peek plan without marking used until hashes checked; PlanStore.validate checks hashes atomically
+                # The apply call needs only plan_id + confirm; the options come from the approved plan.
+                # If the caller repeats add/remove, they must match what was approved.
                 pending = {p.plan_id: p for p in ctx.plans.list_pending()}
                 candidate = pending.get(plan_id.strip())
-                cur_hashes = _current_hashes(ctx, tgt, candidate.payload["edits"], clean_session) if candidate else {}
+                if candidate is not None and candidate.tool == "appserver_set_jvm_option" and (add.strip() or remove.strip()):
+                    if (add.split(), remove.split()) != (candidate.payload.get("add", []), candidate.payload.get("remove", [])):
+                        return (
+                            f"❌ add/remove differ from approved plan '{candidate.plan_id}'. Call with only plan_id and "
+                            "confirm=true to apply the approved change, or run without plan_id for a new preview."
+                        )
+                cur_hashes = (
+                    _current_hashes(ctx, tgt, candidate.payload.get("edits", []), clean_session) if candidate else {}
+                )
                 plan, verr = ctx.plans.validate(
                     plan_id, "appserver_set_jvm_option", clean_session, tgt.alias, current_hashes=cur_hashes
                 )
@@ -403,6 +440,10 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                     out_lines.append("ℹ️ A server restart is required for the new JVM options to take effect (run appserver_restart).")
                 return "\n".join(out_lines)
 
+            add_opts, rem_opts, val_err = _validate_option_lists(add, remove)
+            if val_err:
+                return val_err
+
             edits, perr_msg = adapter.plan_set_jvm_options(ctx, tgt, clean_session, add_opts, rem_opts)
             if perr_msg:
                 return perr_msg
@@ -439,7 +480,7 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                 summary=f"JVM opts add=[{' '.join(add_opts)}] remove=[{' '.join(rem_opts)}]",
                 preview_text="\n".join(preview_lines),
                 file_hashes={ed.path: ed.sha256_before for ed in edits},
-                payload={"edits": edits, "restart_plan": rplan},
+                payload={"edits": edits, "restart_plan": rplan, "add": add_opts, "remove": rem_opts},
             )
             return ctx.plans.format_preview(plan)
 
@@ -472,8 +513,9 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
         Args:
             target: Target alias or PID (optional if single non-helper JVM)
             action: 'restart', 'stop', or 'start' (default: 'restart')
-            force: If graceful stop times out, send TERM then KILL to this target's PID (default: False)
-            wait_seconds: Timeout for stop exit and healthy startup (default: 180)
+            force: If graceful stop times out, send TERM then KILL to this target's PID (default: False).
+                Set it on the preview call; the apply call must use the same value.
+            wait_seconds: Timeout for stop exit and healthy startup (default: 180). Taken from the preview.
             plan_id: Plan ID from the preview call
             confirm: Must be True together with plan_id to execute
             allow_protected: Required on protected sessions
@@ -499,12 +541,31 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
             if plan_id:
                 if not confirm:
                     return "❌ confirm=true is required to apply a plan."
+                # force and wait_seconds come from the approved plan, never from the apply call,
+                # so a confirm call cannot escalate a graceful restart into a force kill.
+                pending = {p.plan_id: p for p in ctx.plans.list_pending()}
+                candidate = pending.get(plan_id.strip())
+                if (
+                    candidate is not None
+                    and candidate.tool == "appserver_restart"
+                    and bool(force) != bool(candidate.payload.get("force", False))
+                ):
+                    return (
+                        f"❌ force={bool(force)} differs from approved plan '{candidate.plan_id}' "
+                        f"(force={bool(candidate.payload.get('force', False))}). Run appserver_restart without "
+                        "plan_id to preview the forced variant and get it approved."
+                    )
                 plan, verr = ctx.plans.validate(plan_id, "appserver_restart", clean_session, tgt.alias)
                 if verr or plan is None:
                     return verr or "❌ Invalid plan."
                 rplan: RestartPlan = plan.payload["restart_plan"]
                 ok, msg = execute_restart_plan(
-                    ctx, tgt, rplan, clean_session, force=force, wait_seconds=wait_seconds
+                    ctx,
+                    tgt,
+                    rplan,
+                    clean_session,
+                    force=bool(plan.payload.get("force", False)),
+                    wait_seconds=int(plan.payload.get("wait_seconds", 180)),
                 )
                 host, ssh_user = ctx.session_meta(clean_session)
                 ctx.audit.record(
@@ -546,6 +607,16 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                     preview_lines.append(f"  • Start command: {rplan.start_cmd}")
             if rplan.notes:
                 preview_lines.append(f"  • Notes: {rplan.notes}")
+            wait_s = _clamp(wait_seconds, 5, 600)
+            if act in ("stop", "restart"):
+                preview_lines.append(
+                    f"  • If the process has not exited after {wait_s}s: "
+                    + (
+                        f"⚠️ FORCE — send TERM, then KILL after 20s, to PID {tgt.pid} only"
+                        if force
+                        else "stop and report (no force kill)"
+                    )
+                )
             preview_lines.append(f"  • Other JVMs on host (untouched): {', '.join(others) or 'none'}")
             if recent_signals:
                 preview_lines.append("  • Last health signals: " + "; ".join(recent_signals))
@@ -556,9 +627,9 @@ def register_ops_tools(mcp: "FastMCP", ctx: "AppContext") -> None:
                 tool="appserver_restart",
                 session_name=clean_session,
                 target_alias=tgt.alias,
-                summary=f"{act} {tgt.alias} (PID {tgt.pid})",
+                summary=f"{act} {tgt.alias} (PID {tgt.pid})" + (" [force]" if force else ""),
                 preview_text="\n".join(preview_lines),
-                payload={"restart_plan": rplan},
+                payload={"restart_plan": rplan, "force": bool(force), "wait_seconds": wait_s},
             )
             return ctx.plans.format_preview(plan)
 
