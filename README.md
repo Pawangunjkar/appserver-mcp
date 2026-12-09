@@ -54,16 +54,18 @@ flowchart LR
 
 ### Quick Run (`uvx` / `pip`)
 
+This package is not on PyPI. Install it straight from GitHub:
+
 ```bash
-uvx appserver-mcp
+uvx --from git+https://github.com/Pawangunjkar/appserver-mcp appserver-mcp
 # or
-pip install appserver-mcp
+pip install git+https://github.com/Pawangunjkar/appserver-mcp
 ```
 
 ### Claude Code
 
 ```bash
-claude mcp add appserver -e APPSERVER_READ_ONLY=false -- uvx appserver-mcp
+claude mcp add appserver -e APPSERVER_READ_ONLY=false -- uvx --from git+https://github.com/Pawangunjkar/appserver-mcp appserver-mcp
 ```
 
 ### Cursor (`.cursor/mcp.json`)
@@ -73,7 +75,7 @@ claude mcp add appserver -e APPSERVER_READ_ONLY=false -- uvx appserver-mcp
   "mcpServers": {
     "appserver": {
       "command": "uvx",
-      "args": ["appserver-mcp"],
+      "args": ["--from", "git+https://github.com/Pawangunjkar/appserver-mcp", "appserver-mcp"],
       "env": {
         "SSH_HOST": "uat-app01.internal",
         "SSH_USERNAME": "appuser",
@@ -94,7 +96,7 @@ Add to Antigravity MCP settings:
   "mcpServers": {
     "appserver": {
       "command": "uvx",
-      "args": ["appserver-mcp"],
+      "args": ["--from", "git+https://github.com/Pawangunjkar/appserver-mcp", "appserver-mcp"],
       "env": {
         "APPSERVER_USE_SUDO": "true",
         "APPSERVER_APP_PACKAGES": "com.acme"
@@ -112,7 +114,7 @@ Add to Antigravity MCP settings:
     "appserver": {
       "type": "stdio",
       "command": "uvx",
-      "args": ["appserver-mcp"]
+      "args": ["--from", "git+https://github.com/Pawangunjkar/appserver-mcp", "appserver-mcp"]
     }
   }
 }
@@ -127,7 +129,7 @@ Add to `%APPDATA%\Claude\claude_desktop_config.json` (Windows) or `~/Library/App
   "mcpServers": {
     "appserver": {
       "command": "uvx",
-      "args": ["appserver-mcp"]
+      "args": ["--from", "git+https://github.com/Pawangunjkar/appserver-mcp", "appserver-mcp"]
     }
   }
 }
