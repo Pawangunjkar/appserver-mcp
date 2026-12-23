@@ -35,7 +35,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "mcp[cli]>=1.28,<2",
+    "mcp[cli]>=1.30,<2",
     "paramiko>=3.0.0",
 ]
 

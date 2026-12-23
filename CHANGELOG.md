@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Security
+- HTTP mode on localhost rejects requests for foreign host names, so a web page cannot reach the server through DNS
+  rebinding.
+- Locked libraries with published security fixes were updated (checked with `deps-mcp`).
+
 ### Added
 - **`jdwp_plan_from_stacktrace`:** turns a pasted stack trace into a debug plan. It follows `Caused by:` to the root cause, ranks breakpoint locations in application code (root-cause frames first; framework, proxy and no-line frames skipped), names the exception to catch with a package filter, and points at the matching playbook. With `debug_session` it checks which classes are already loaded.
 - **`appserver_incident_report`:** a redacted Markdown report with the target, exception chain, snapshots captured by `jdwp_wait_for_hits`, audited actions, the root cause and fix, and a cleanup check. `save=true` writes it under `<cache dir>/reports/`.

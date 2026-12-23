@@ -419,16 +419,19 @@ def main() -> None:
         mcp.settings.port = port
         mcp.settings.stateless_http = True
         mcp.settings.json_response = True
-        try:
-            from mcp.server.transport_security import TransportSecuritySettings
+        from mcp.server.transport_security import TransportSecuritySettings
 
-            mcp.settings.transport_security = TransportSecuritySettings(
-                enable_dns_rebinding_protection=False,
-            )
-        except ImportError:
-            pass
+        # On localhost, only accept localhost host names, so a web page cannot reach this server
+        # by pointing its own domain at 127.0.0.1. Elsewhere the bearer token does the protecting.
+        names = [f"{name}:*" for name in ("127.0.0.1", "localhost", "[::1]")]
+        loopback = _is_loopback_host(host)
+        mcp.settings.transport_security = TransportSecuritySettings(
+            enable_dns_rebinding_protection=loopback,
+            allowed_hosts=names if loopback else [],
+            allowed_origins=[f"http://{name}" for name in names] if loopback else [],
+        )
 
-        if not _is_loopback_host(host):
+        if not loopback:
             import uvicorn
 
             app = _build_bearer_app(mcp.streamable_http_app(), token)
