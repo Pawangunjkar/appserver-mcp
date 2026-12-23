@@ -62,6 +62,15 @@ uvx --from git+https://github.com/Pawangunjkar/appserver-mcp appserver-mcp
 pip install git+https://github.com/Pawangunjkar/appserver-mcp
 ```
 
+**Windows says "An Application Control policy has blocked this file"?** Smart App Control blocks the small `.exe` that
+`uvx` creates. Start the server through Python instead:
+
+```bash
+uvx --from git+https://github.com/Pawangunjkar/appserver-mcp python -m appserver_mcp
+```
+
+In a JSON config, use `"args": ["--from", "git+https://github.com/Pawangunjkar/appserver-mcp", "python", "-m", "appserver_mcp"]`.
+
 ### Claude Code
 
 ```bash
